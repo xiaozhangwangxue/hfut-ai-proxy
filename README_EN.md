@@ -66,6 +66,7 @@ Download the latest release from [**GitHub Releases**](https://github.com/xiaozh
 ```text
 .
 ├── app.py                  # Tkinter GUI, system tray integration, daily refresh scheduler
+├── cli.py                  # Cross-platform headless CLI (for macOS / Linux / AI Agent setup)
 ├── auth_helper.py          # CAS login, ddddocr captcha OCR, Windows DPAPI & autostart
 ├── proxy_core.py           # aiohttp async proxy core, DoH resolver, SSE bridge
 ├── tutorial.html           # Built-in interactive setup guide opened after login
@@ -75,6 +76,37 @@ Download the latest release from [**GitHub Releases**](https://github.com/xiaozh
 ├── installer.iss           # Inno Setup script
 └── .github/workflows/      # GitHub Actions CI, smoke test, and tag release workflow
 ```
+
+---
+
+## For AI Agents (Automated Deployment Playbook)
+
+Users can ask an AI coding agent (**Codex / Claude Code / Antigravity / OpenClaw**) to deploy this repo automatically:
+
+> Follow the "For AI Agents" section in `https://github.com/xiaozhangwangxue/hfut-ai-proxy` to deploy the local proxy on my machine and verify `/health` and `/v1/models` (ask me to enter credentials locally rather than hardcoding them).
+
+1. **Choose Entrypoint by Platform**:
+   * **Windows Desktop**: Download `HFUT-AI-Proxy-Setup.exe` from Releases, or install deps and run `python app.py` (reuses pre-installed Microsoft Edge; no Chromium download needed).
+   * **macOS / Linux / Headless Servers (no `_tkinter`)**: Use **`cli.py`**:
+     ```bash
+     git clone https://github.com/xiaozhangwangxue/hfut-ai-proxy.git && cd hfut-ai-proxy
+     python3 -m venv .venv && source .venv/bin/activate
+     pip install aiohttp ddddocr onnxruntime playwright Pillow
+     python -m playwright install chromium
+     ```
+2. **Authenticate Safely (Never Hardcode Credentials)**:
+   ```bash
+   python cli.py login    # or HFUT_USERNAME=... HFUT_PASSWORD=... python cli.py login
+   ```
+3. **Run & Persist Service**:
+   * Start directly: `python cli.py serve --host 127.0.0.1 --port 8787` (includes built-in daily 03:00 refresh and automatic 302 cookie renewal).
+   * Persist on macOS with `launchd` (`LaunchAgents`) or on Linux with `systemd --user` running `.venv/bin/python cli.py serve`.
+4. **Verify Deployment**:
+   ```bash
+   curl -sS http://127.0.0.1:8787/health      # Expect {"ok": true, "has_cookie": true, ...}
+   curl -sS -i http://127.0.0.1:8787/v1/models  # Expect upstream 401 JSON (without key) or 200 (with key)
+   ```
+   * When configuring **Codex CLI** (`~/.codex/config.toml`), always set `wire_api = "chat"`.
 
 ---
 

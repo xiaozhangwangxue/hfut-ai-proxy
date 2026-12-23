@@ -85,6 +85,7 @@
 ```text
 .
 ├── app.py                  # Tkinter 桌面主界面、系统托盘、每日自动刷新调度
+├── cli.py                  # 跨平台无头 CLI 入口（供 macOS / Linux / AI Agent 部署）
 ├── auth_helper.py          # CAS 自动登录、ddddocr 验证码识别、DPAPI 加密、开机自启
 ├── proxy_core.py           # aiohttp 异步流式代理内核、DoH 直连解析、SSE 桥接转换
 ├── tutorial.html           # 登录后自动弹出的交互式中文配置教程
@@ -94,6 +95,57 @@
 ├── installer.iss           # Inno Setup Windows 安装向导脚本
 └── .github/workflows/      # GitHub Actions 自动测试、打包与 Release 工作流
 ```
+
+---
+
+## AI Agent 自动化部署指南
+
+如果你希望让 **Codex / Claude Code / Antigravity / OpenClaw** 等 AI Agent 自动帮你完成部署，可以直接把本仓库地址发给它，并附带下面这句指令：
+
+> 请阅读 `https://github.com/xiaozhangwangxue/hfut-ai-proxy` 的 README「AI Agent 自动化部署指南」，按当前操作系统帮我部署好本地代理服务，并在完成后用 `/health` 与 `/v1/models` 验证连通性（账号密码由我自行在本地安全输入或通过环境变量传入，不要写入代码库）。
+
+### 给 AI Agent 的执行步骤（Playbook）
+
+1. **判断运行平台与部署模式**：
+   * **Windows 桌面环境（推荐给普通用户）**：
+     * 优先引导下载最新 Release 中的 `HFUT-AI-Proxy-Setup.exe`（或 `HFUT-AI-Proxy-Portable.zip`）；
+     * 如需从源码启动：创建 Python 3.12 虚拟环境，`pip install -r requirements.txt`，直接运行 `python app.py`（默认优先复用系统自带 Microsoft Edge，无需运行 `playwright install`）。
+   * **macOS / Linux / 无桌面或无 `_tkinter` 环境**：
+     * 必须使用无头入口 **`cli.py`**（不依赖 `tkinter` 与 `pystray`）：
+       ```bash
+       git clone https://github.com/xiaozhangwangxue/hfut-ai-proxy.git
+       cd hfut-ai-proxy
+       python3 -m venv .venv && source .venv/bin/activate
+       pip install aiohttp ddddocr onnxruntime playwright Pillow
+       python -m playwright install chromium   # 若本机未安装 Edge/Chrome
+       ```
+2. **安全注入学号密码并获取 Cookie**：
+   * **安全红线**：严禁将学号、密码、Cookie 或 API Key 硬编码进任何代码或提交到 Git。
+   * 由用户通过交互提示或临时环境变量完成一次登录：
+     ```bash
+     # 方式 A：交互式安全输入（推荐）
+     python cli.py login
+
+     # 方式 B：通过临时环境变量（注意不要写入 shell 历史或提交文件）
+     HFUT_USERNAME="学号" HFUT_PASSWORD="密码" python cli.py login
+     ```
+   * 如遇极少数图形验证码连续 5 次识别失败，改用 `python cli.py login --headed` 由用户手动完成。
+3. **启动常驻本地服务与每日自动刷新**：
+   * 前台验证启动：`python cli.py serve --host 127.0.0.1 --port 8787`（`cli.py serve` 已内置每日 `03:00` 自动刷新及 302 过期无感续期）。
+   * **macOS 后台常驻**：可生成 `~/Library/LaunchAgents/com.hfut.ai-proxy.local.plist` 执行 `.venv/bin/python cli.py serve` 并 `launchctl load`。
+   * **Linux 后台常驻**：可创建 `systemd --user` 服务执行 `.venv/bin/python cli.py serve`。
+   * **Windows 后台常驻**：`app.py` / `HFUT-AI-Proxy.exe` 界面内置一键勾选「开机自动启动并最小化」，无需手写计划任务。
+4. **端到端验收检查（部署后必跑）**：
+   ```bash
+   # 1) 检查代理健康状态与 Cookie 就绪状态（预期返回 {"ok": true, "has_cookie": true, ...}）
+   curl -sS http://127.0.0.1:8787/health
+
+   # 2) 验证请求能穿透 WebVPN 到达校内平台（未带 Key 时预期返回平台标准 401 JSON；带 Key 时返回 200 模型列表）
+   curl -sS -i http://127.0.0.1:8787/v1/models
+   ```
+5. **帮用户配置下游 AI 客户端时的注意事项**：
+   * Base URL 统一为 `http://127.0.0.1:8787/v1`（不要手动追加 `/chat/completions`）。
+   * 如果接入 **Codex CLI**（`~/.codex/config.toml`），必须加上 `wire_api = "chat"`，否则默认走 `/v1/responses` 会因校内平台缺少完成事件而反复重连。
 
 ---
 

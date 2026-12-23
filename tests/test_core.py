@@ -7,10 +7,15 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import auth_helper  # noqa: E402
+import cli  # noqa: E402
 import proxy_core  # noqa: E402
 
 
 class TestCore(unittest.TestCase):
+    def test_cli_module_imports(self):
+        self.assertTrue(callable(cli.main))
+        self.assertEqual(cli.DEFAULT_PORT, 8787)
+
     def test_secret_roundtrip(self):
         plain = "sample_secret_!@#"
         token = auth_helper.protect_secret(plain)
