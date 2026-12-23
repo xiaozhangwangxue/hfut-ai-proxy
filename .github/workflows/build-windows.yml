@@ -27,8 +27,9 @@ jobs:
 
       - name: Smoke test compiled executable
         run: |
-          .\dist\HFUT-AI-Proxy\HFUT-AI-Proxy.exe --smoke-test
-          if (!(Test-Path .\smoke_ok.txt)) { throw "Smoke test failed: smoke_ok.txt not created" }
+          $p = Start-Process -FilePath ".\dist\HFUT-AI-Proxy\HFUT-AI-Proxy.exe" -ArgumentList "--smoke-test" -Wait -PassThru
+          if (Test-Path .\smoke_err.txt) { Get-Content .\smoke_err.txt; throw "Smoke test exception" }
+          if ($p.ExitCode -ne 0 -or !(Test-Path .\smoke_ok.txt)) { throw "Smoke test failed (exit=$($p.ExitCode))" }
           Remove-Item .\smoke_ok.txt
 
       - name: Package Portable ZIP

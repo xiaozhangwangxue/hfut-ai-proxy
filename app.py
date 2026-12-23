@@ -525,13 +525,21 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.smoke_test:
-        import ddddocr
-        from playwright.sync_api import sync_playwright
+        import traceback
 
-        _ = ddddocr.DdddOcr(show_ad=False)
-        _ = sync_playwright
-        assert get_resource_path("tutorial.html").exists(), "tutorial.html missing"
-        (Path.cwd() / "smoke_ok.txt").write_text("OK", encoding="utf-8")
+        try:
+            import ddddocr
+            import pystray
+            from playwright.sync_api import sync_playwright
+
+            _ = ddddocr.DdddOcr(show_ad=False)
+            _ = sync_playwright
+            _ = pystray
+            assert get_resource_path("tutorial.html").exists(), "tutorial.html missing"
+            (Path.cwd() / "smoke_ok.txt").write_text("OK", encoding="utf-8")
+        except Exception:
+            (Path.cwd() / "smoke_err.txt").write_text(traceback.format_exc(), encoding="utf-8")
+            raise SystemExit(1)
         return
 
     app = HFUTProxyApp(start_minimized=args.minimized)
