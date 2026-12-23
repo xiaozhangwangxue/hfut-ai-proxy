@@ -8,7 +8,7 @@
     <a href="https://github.com/xiaozhangwangxue/hfut-ai-proxy/issues">Issues</a>
   </p>
   <p>
-    <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11-2563EB?style=flat-square" alt="Windows 10/11" />
+    <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20%7C%20macOS%20Apple%20Silicon-2563EB?style=flat-square" alt="Windows and macOS" />
     <img src="https://img.shields.io/badge/Python-3.12%2B-0EA5E9?style=flat-square" alt="Python 3.12+" />
     <img src="https://img.shields.io/badge/License-MIT-10B981?style=flat-square" alt="MIT License" />
   </p>
@@ -35,11 +35,12 @@ HFUT's internal AI platform (GPUStack) is only accessible inside the campus netw
 
 Download the latest release from [**GitHub Releases**](https://github.com/xiaozhangwangxue/hfut-ai-proxy/releases):
 
-| Package | File | Best For | Notes |
+| Package | File | Platform &amp; Best For | Notes |
 | :--- | :--- | :--- | :--- |
-| **Installer (Recommended)** | `HFUT-AI-Proxy-Setup.exe` | Standard Windows 10/11 PCs | Installs to `%LOCALAPPDATA%\HFUT-AI-Proxy` without admin privileges; includes desktop shortcut & uninstaller |
-| **Portable ZIP** | `HFUT-AI-Proxy-Portable.zip` | Portable / USB usage | Extract and double-click `HFUT-AI-Proxy.exe` |
-| **Checksums** | `SHA256SUMS.txt` | Integrity verification | SHA-256 hashes for both artifacts |
+| **Windows Installer (Recommended)** | `HFUT-AI-Proxy-Setup.exe` | Windows 10/11 PCs | Installs to `%LOCALAPPDATA%\HFUT-AI-Proxy` without admin privileges; includes desktop shortcut &amp; uninstaller |
+| **Windows Portable ZIP** | `HFUT-AI-Proxy-Windows-Portable.zip` | Windows Portable / USB | Extract and double-click `HFUT-AI-Proxy.exe` |
+| **macOS DMG** | `HFUT-AI-Proxy-macOS-arm64.dmg` | macOS (Apple Silicon) | Drag `HFUT-AI-Proxy.app` into Applications (run `xattr -cr /Applications/HFUT-AI-Proxy.app` if Gatekeeper prompts for ad-hoc signature) |
+| **Checksums** | `SHA256SUMS.txt` | Integrity verification | SHA-256 hashes for all artifacts |
 
 ---
 
@@ -106,6 +107,7 @@ Users can ask an AI coding agent (**Codex / Claude Code / Antigravity / OpenClaw
    curl -sS http://127.0.0.1:8787/health      # Expect {"ok": true, "has_cookie": true, ...}
    curl -sS -i http://127.0.0.1:8787/v1/models  # Expect upstream 401 JSON (without key) or 200 (with key)
    ```
+   * Never decode the WebVPN URL into internal `172.31.x.x` IP; always point clients to `http://127.0.0.1:8787/v1`.
    * When configuring **Codex CLI** (`~/.codex/config.toml`), always set `wire_api = "chat"`.
 
 ---

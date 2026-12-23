@@ -1,0 +1,131 @@
+name: Build & Release (Windows + macOS)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    tags: [ "v*" ]
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run unit tests
+        run: |
+          python -m unittest discover -s tests -v
+
+      - name: Build with PyInstaller
+        run: |
+          pyinstaller --noconfirm build_windows.spec
+
+      - name: Smoke test compiled executable
+        run: |
+          $p = Start-Process -FilePath ".\dist\HFUT-AI-Proxy\HFUT-AI-Proxy.exe" -ArgumentList "--smoke-test" -Wait -PassThru
+          if (Test-Path .\smoke_err.txt) { Get-Content .\smoke_err.txt; throw "Smoke test exception" }
+          if ($p.ExitCode -ne 0 -or !(Test-Path .\smoke_ok.txt)) { throw "Smoke test failed (exit=$($p.ExitCode))" }
+          Remove-Item .\smoke_ok.txt
+
+      - name: Package Portable ZIP
+        run: |
+          Compress-Archive -Path .\dist\HFUT-AI-Proxy\* -DestinationPath .\HFUT-AI-Proxy-Windows-Portable.zip -Force
+
+      - name: Install Inno Setup & Build Setup.exe
+        run: |
+          choco install innosetup -y
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+
+      - name: Upload Windows Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: hfut-ai-proxy-windows
+          path: |
+            dist_installer/HFUT-AI-Proxy-Setup.exe
+            HFUT-AI-Proxy-Windows-Portable.zip
+
+  build-macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run unit tests
+        run: |
+          python -m unittest discover -s tests -v
+
+      - name: Build .app with PyInstaller
+        run: |
+          pyinstaller --noconfirm build_macos.spec
+          codesign --force --deep --sign - dist/HFUT-AI-Proxy.app
+
+      - name: Smoke test compiled .app
+        run: |
+          ./dist/HFUT-AI-Proxy.app/Contents/MacOS/HFUT-AI-Proxy --smoke-test
+          if [ -f smoke_err.txt ]; then cat smoke_err.txt; exit 1; fi
+          test -f smoke_ok.txt
+          rm -f smoke_ok.txt
+
+      - name: Package macOS DMG
+        run: |
+          mkdir -p dmg_stage
+          cp -R dist/HFUT-AI-Proxy.app dmg_stage/
+          ln -s /Applications dmg_stage/Applications
+          hdiutil create -volname "HFUT AI Proxy" -srcfolder dmg_stage -ov -format UDZO HFUT-AI-Proxy-macOS-arm64.dmg
+
+      - name: Upload macOS Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: hfut-ai-proxy-macos
+          path: HFUT-AI-Proxy-macOS-arm64.dmg
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Generate SHA256SUMS & Publish Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p release_files
+          cp artifacts/hfut-ai-proxy-windows/HFUT-AI-Proxy-Setup.exe release_files/
+          cp artifacts/hfut-ai-proxy-windows/HFUT-AI-Proxy-Windows-Portable.zip release_files/
+          cp artifacts/hfut-ai-proxy-macos/HFUT-AI-Proxy-macOS-arm64.dmg release_files/
+          cd release_files
+          sha256sum HFUT-AI-Proxy-Setup.exe HFUT-AI-Proxy-Windows-Portable.zip HFUT-AI-Proxy-macOS-arm64.dmg > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release create "${{ github.ref_name }}" \
+            HFUT-AI-Proxy-Setup.exe \
+            HFUT-AI-Proxy-Windows-Portable.zip \
+            HFUT-AI-Proxy-macOS-arm64.dmg \
+            SHA256SUMS.txt \
+            --repo "${{ github.repository }}" \
+            --title "HFUT AI Proxy ${{ github.ref_name }}" \
+            --notes "Windows 安装包（Setup.exe / Portable.zip）与 macOS Apple Silicon 安装镜像（.dmg），内置 Edge/Chrome/Chromium 无头认证、ddddocr 验证码识别、每日自动续期与 SSE 流式桥接。"

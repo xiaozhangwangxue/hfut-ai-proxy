@@ -81,10 +81,11 @@ class HFUTProxyApp:
 
         self.root = tk.Tk()
         self.root.title(APP_TITLE)
-        self.root.geometry("560x620")
-        self.root.minsize(520, 560)
+        self.root.geometry("580x640")
+        self.root.minsize(540, 580)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close_window)
         self._apply_window_icon()
+        self._setup_macos_integration()
 
         self._build_ui()
         self._start_proxy_loop()
@@ -118,6 +119,11 @@ class HFUTProxyApp:
 
     def _save_config(self) -> None:
         self.config_file.write_text(json.dumps(self.config, ensure_ascii=False, indent=2), encoding="utf-8")
+        if sys.platform != "win32":
+            try:
+                os.chmod(self.config_file, 0o600)
+            except Exception:
+                pass
 
     def _read_cookie(self) -> str:
         with self._cookie_lock:
@@ -128,19 +134,29 @@ class HFUTProxyApp:
     def _write_cookie(self, cookie_val: str) -> None:
         with self._cookie_lock:
             self.cookie_file.write_text(cookie_val, encoding="utf-8")
+            if sys.platform != "win32":
+                try:
+                    os.chmod(self.cookie_file, 0o600)
+                except Exception:
+                    pass
 
     def _build_ui(self) -> None:
         style = ttk.Style()
         try:
             if sys.platform == "win32":
                 style.theme_use("vista")
+            elif sys.platform == "darwin":
+                style.theme_use("aqua")
         except Exception:
             pass
+
+        ui_font = "PingFang SC" if sys.platform == "darwin" else "Microsoft YaHei UI"
+        mono_font = "Menlo" if sys.platform == "darwin" else "Consolas"
 
         main = ttk.Frame(self.root, padding=16)
         main.pack(fill=tk.BOTH, expand=True)
 
-        header = ttk.Label(main, text="合工大校内 AI 平台 · 本地代理助手", font=("Microsoft YaHei UI", 14, "bold"))
+        header = ttk.Label(main, text="合工大校内 AI 平台 · 本地代理助手", font=(ui_font, 15, "bold"))
         header.pack(anchor=tk.W)
         sub = ttk.Label(
             main,
@@ -225,8 +241,10 @@ class HFUTProxyApp:
         status_box = ttk.LabelFrame(main, text="当前服务状态", padding=10)
         status_box.pack(fill=tk.X, pady=(0, 10))
 
+        ui_font = "PingFang SC" if sys.platform == "darwin" else "Microsoft YaHei UI"
+        mono_font = "Menlo" if sys.platform == "darwin" else "Consolas"
         self.var_status = tk.StringVar(value="正在启动本地代理服务...")
-        ttk.Label(status_box, textvariable=self.var_status, foreground="#0f766e", font=("Microsoft YaHei UI", 10, "bold")).pack(
+        ttk.Label(status_box, textvariable=self.var_status, foreground="#0f766e", font=(ui_font, 11, "bold")).pack(
             anchor=tk.W
         )
 
@@ -239,7 +257,7 @@ class HFUTProxyApp:
         # 运行日志
         log_box = ttk.LabelFrame(main, text="运行日志", padding=8)
         log_box.pack(fill=tk.BOTH, expand=True)
-        self.log_text = scrolledtext.ScrolledText(log_box, height=10, state=tk.DISABLED, font=("Consolas", 9))
+        self.log_text = scrolledtext.ScrolledText(log_box, height=10, state=tk.DISABLED, font=(mono_font, 10))
         self.log_text.pack(fill=tk.BOTH, expand=True)
 
     def _current_port(self) -> int:
@@ -457,6 +475,24 @@ class HFUTProxyApp:
 
         threading.Thread(target=_loop, daemon=True).start()
 
+    def _setup_macos_integration(self) -> None:
+        if sys.platform != "darwin":
+            return
+        try:
+            self.root.createcommand("::tk::mac::ReopenApplication", self._show_from_tray)
+            self.root.createcommand("::tk::mac::Quit", self.quit_app)
+        except Exception:
+            pass
+        menubar = tk.Menu(self.root)
+        action_menu = tk.Menu(menubar, tearoff=0)
+        action_menu.add_command(label="打开使用教程", command=self.open_tutorial)
+        action_menu.add_command(label="复制 Base URL", command=self.copy_base_url)
+        action_menu.add_command(label="立即刷新登录态", command=lambda: self.trigger_login_async(open_tutorial=False))
+        action_menu.add_separator()
+        action_menu.add_command(label="退出代理", command=self.quit_app)
+        menubar.add_cascade(label="操作", menu=action_menu)
+        self.root.configure(menu=menubar)
+
     def _apply_window_icon(self) -> None:
         ico_path = get_resource_path("assets/app.ico")
         png_path = get_resource_path("assets/app.png")
@@ -504,7 +540,7 @@ class HFUTProxyApp:
             self.log(f"系统托盘初始化跳过: {e}")
 
     def _hide_to_tray(self) -> None:
-        if self._tray_icon is not None:
+        if self._tray_icon is not None or sys.platform == "darwin":
             self.root.withdraw()
         else:
             self.root.iconify()
@@ -515,7 +551,7 @@ class HFUTProxyApp:
         self.root.focus_force()
 
     def _on_close_window(self) -> None:
-        if self._tray_icon is not None:
+        if self._tray_icon is not None or sys.platform == "darwin":
             self._hide_to_tray()
         else:
             self.quit_app()
@@ -550,13 +586,16 @@ def main() -> None:
         import traceback
 
         try:
+            import tkinter  # noqa: F401
             import ddddocr
-            import pystray
+            from PIL import ImageTk  # noqa: F401
             from playwright.sync_api import sync_playwright
+
+            if sys.platform == "win32":
+                import pystray  # noqa: F401
 
             _ = ddddocr.DdddOcr(show_ad=False)
             _ = sync_playwright
-            _ = pystray
             assert get_resource_path("tutorial.html").exists(), "tutorial.html missing"
             assert get_resource_path("assets/app.ico").exists(), "app.ico missing"
             assert get_resource_path("assets/app.png").exists(), "app.png missing"

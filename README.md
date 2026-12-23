@@ -1,14 +1,14 @@
 <div align="center">
   <img src="assets/app.png" width="108" height="108" alt="HFUT AI Proxy Logo" />
   <h1>HFUT AI Proxy · 合工大校内 AI 代理助手</h1>
-  <p><strong>外网直连合肥工业大学校内 AI 平台的桌面级本地 OpenAI 兼容网关</strong></p>
+  <p><strong>外网直连合肥工业大学校内 AI 平台的桌面级本地 OpenAI 兼容网关（支持 Windows &amp; macOS）</strong></p>
   <p>
     <a href="README.md">简体中文</a> · <a href="README_EN.md">English</a> ·
     <a href="https://github.com/xiaozhangwangxue/hfut-ai-proxy/releases">下载安装包</a> ·
     <a href="https://github.com/xiaozhangwangxue/hfut-ai-proxy/issues">反馈问题</a>
   </p>
   <p>
-    <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11-2563EB?style=flat-square" alt="Windows 10/11" />
+    <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20%7C%20macOS%20Apple%20Silicon-2563EB?style=flat-square" alt="Windows and macOS" />
     <img src="https://img.shields.io/badge/Python-3.12%2B-0EA5E9?style=flat-square" alt="Python 3.12+" />
     <img src="https://img.shields.io/badge/License-MIT-10B981?style=flat-square" alt="MIT License" />
   </p>
@@ -35,10 +35,11 @@
 
 前往 [**GitHub Releases**](https://github.com/xiaozhangwangxue/hfut-ai-proxy/releases) 下载最新版：
 
-| 发行版本 | 文件名 | 适用场景 | 说明 |
+| 发行版本 | 文件名 | 适用平台与场景 | 说明 |
 | :--- | :--- | :--- | :--- |
-| **标准安装包（推荐）** | `HFUT-AI-Proxy-Setup.exe` | 普通 Windows 10/11 用户 | 双击安装到 `%LOCALAPPDATA%\HFUT-AI-Proxy`，免管理员权限，自动创建桌面快捷方式与卸载入口 |
-| **绿色便携版** | `HFUT-AI-Proxy-Portable.zip` | U 盘随身携带 / 免安装测试 | 解压后双击目录内 `HFUT-AI-Proxy.exe` 即可运行 |
+| **Windows 标准安装包（推荐）** | `HFUT-AI-Proxy-Setup.exe` | Windows 10/11 | 双击安装到 `%LOCALAPPDATA%\HFUT-AI-Proxy`，免管理员权限，自动创建桌面快捷方式与卸载入口 |
+| **Windows 绿色便携版** | `HFUT-AI-Proxy-Windows-Portable.zip` | Windows U 盘 / 免安装 | 解压后双击目录内 `HFUT-AI-Proxy.exe` 即可运行 |
+| **macOS 安装镜像** | `HFUT-AI-Proxy-macOS-arm64.dmg` | macOS (Apple Silicon M1–M4) | 打开 DMG 后将 `HFUT-AI-Proxy.app` 拖入「应用程序」即可（若首次提示无法验证开发者，执行 `xattr -cr /Applications/HFUT-AI-Proxy.app` 或右键「打开」） |
 | **校验文件** | `SHA256SUMS.txt` | 安全校验 | 可用于核对下载安装包完整性 |
 
 ---
