@@ -72,6 +72,7 @@ class HFUTProxyApp:
         self._tray_icon = None
         self._stop_event = threading.Event()
         self._tutorial_opened_this_session = False
+        self._last_auto_attempt_ts = 0.0
 
         if sys.platform == "win32":
             try:
@@ -457,6 +458,8 @@ class HFUTProxyApp:
             self.log("正在登录刷新中，请稍候...")
             return
 
+        self._last_auto_attempt_ts = time.time()
+
         user = self.config.get("username", "").strip()
         pwd = unprotect_secret(self.config.get("password_enc", ""))
         self.root.after(0, lambda: self.btn_login.configure(state=tk.DISABLED))
@@ -508,13 +511,20 @@ class HFUTProxyApp:
                     continue
                 if not self.config.get("username") or not self.config.get("password_enc"):
                     continue
+                now_ts = time.time()
+                # 失败或刚登录后 15 分钟内不重复触发后台自动重试
+                if (now_ts - self._last_auto_attempt_ts) < 900:
+                    continue
                 now = datetime.datetime.now()
                 today = now.date().isoformat()
                 last_date = self.config.get("last_refresh_date", "")
                 last_ts = float(self.config.get("last_refresh_ts") or 0)
+                if last_ts <= 0:
+                    continue
                 due_daily = now.hour == 3 and last_date != today
-                due_stale = (time.time() - last_ts) >= 22 * 3600
+                due_stale = (now_ts - last_ts) >= 22 * 3600
                 if due_daily or due_stale:
+                    self._last_auto_attempt_ts = now_ts
                     self.log("触发定时自动刷新学校 WebVPN 登录态...")
                     self.trigger_login_async(headed=False, open_tutorial=False)
 
