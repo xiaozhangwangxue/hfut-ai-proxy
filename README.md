@@ -144,7 +144,8 @@
    curl -sS -i http://127.0.0.1:8787/v1/models
    ```
 5. **帮用户配置下游 AI 客户端时的注意事项**：
-   * Base URL 统一为 `http://127.0.0.1:8787/v1`（不要手动追加 `/chat/completions`）。
+   * Base URL **必须**填写本软件提供的本地代理地址 `http://127.0.0.1:8787/v1`（**切勿**将 WebVPN 路径解码成校内内网 IP `172.31.x.x` 直接配置，校外网络无法直连校内 IP 会报 `UND_ERR_CONNECT_TIMEOUT`）。
+   * 不要在 Base URL 末尾手动追加 `/chat/completions`。
    * 如果接入 **Codex CLI**（`~/.codex/config.toml`），必须加上 `wire_api = "chat"`，否则默认走 `/v1/responses` 会因校内平台缺少完成事件而反复重连。
 
 ---
