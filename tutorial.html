@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>合工大 AI 平台本地代理 - 使用教程</title>
+  <style>
+    :root {
+      --bg: #f6f8fc;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --border: #e2e8f0;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --ok-bg: #ecfdf5;
+      --ok-text: #065f46;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Microsoft YaHei UI", "PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    .container {
+      max-width: 880px;
+      margin: 36px auto;
+      padding: 0 20px 60px;
+    }
+    .hero {
+      background: linear-gradient(135deg, #1d4ed8, #3b82f6);
+      color: #fff;
+      border-radius: 16px;
+      padding: 28px 32px;
+      box-shadow: 0 12px 30px rgba(37, 99, 235, 0.18);
+      margin-bottom: 24px;
+    }
+    .hero h1 { margin: 0 0 8px; font-size: 24px; }
+    .hero p { margin: 0; opacity: 0.92; font-size: 15px; }
+    .badge {
+      display: inline-block;
+      background: rgba(255,255,255,0.2);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      margin-bottom: 10px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px 28px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+    }
+    .card h2 {
+      margin: 0 0 14px;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .step-num {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--primary);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .copy-box {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin: 10px 0;
+    }
+    .copy-box code {
+      flex: 1;
+      font-family: Consolas, Monaco, monospace;
+      font-size: 15px;
+      font-weight: 600;
+      color: #0f172a;
+      word-break: break-all;
+    }
+    button.btn {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      text-decoration: none;
+      display: inline-block;
+    }
+    button.btn:hover, a.btn:hover { background: var(--primary-hover); }
+    a.btn {
+      background: var(--primary);
+      color: #fff;
+      border-radius: 8px;
+      padding: 9px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+      display: inline-block;
+      margin-top: 6px;
+    }
+    pre {
+      background: var(--code-bg);
+      color: var(--code-text);
+      padding: 14px 16px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-family: Consolas, Monaco, monospace;
+      font-size: 13px;
+      position: relative;
+    }
+    .models {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .model-tag {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      padding: 5px 11px;
+      font-family: Consolas, Monaco, monospace;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .tip {
+      background: var(--ok-bg);
+      color: var(--ok-text);
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 14px;
+      margin-top: 12px;
+    }
+    .muted { color: var(--muted); font-size: 14px; }
+    ul { padding-left: 20px; margin: 8px 0; }
+    li { margin-bottom: 6px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="hero">
+      <div class="badge">登录成功 · 本地代理服务已就绪</div>
+      <h1>合工大校内 AI 平台 · 本地代理使用教程</h1>
+      <p>软件已在你本机启动高速直连代理服务，并会在每天凌晨自动识别验证码刷新登录态，外网也能稳定使用校内大模型。</p>
+    </div>
+
+    <div class="card">
+      <h2><span class="step-num">1</span> 复制你的本地 API 地址（Base URL）</h2>
+      <p class="muted">本机所有客户端（Cherry Studio、ChatBox、Cursor、Cline、Codex 等）统一填写下面这个地址：</p>
+      <div class="copy-box">
+        <code id="base-url">__BASE_URL__</code>
+        <button class="btn" onclick="copyText('base-url', this)">复制地址</button>
+      </div>
+      <div class="tip">
+        只要本软件保持在右下角托盘运行，校外网络也能直接通过上面这个本地地址调用校内 AI 平台。
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="step-num">2</span> 前往校内平台创建你的 API Key</h2>
+      <p>你需要在学校 AI 平台生成一把属于自己的 API Key（只需做一次）：</p>
+      <ol>
+        <li>点击下方按钮打开学校 WebVPN 平台（在浏览器内正常登录一次）。</li>
+        <li>进入平台左侧或右上角的 <strong>「API 密钥」</strong> 页面，点击 <strong>创建密钥</strong> 并复制（通常以 <code>sk-</code> 或平台前缀开头）。</li>
+      </ol>
+      <a class="btn" href="https://webvpn.hfut.edu.cn/http/77726476706e69737468656265737421a1a013d2746126022a5bc7fec802/" target="_blank">打开学校 AI 平台创建 API Key ↗</a>
+    </div>
+
+    <div class="card">
+      <h2><span class="step-num">3</span> 可用模型名称（点击即可复制）</h2>
+      <p class="muted">在客户端添加模型时，请填写下面精确的模型 ID：</p>
+      <div class="models">
+        <span class="model-tag" onclick="copyLiteral('DeepSeek-V4.1-Flash', this)">DeepSeek-V4.1-Flash</span>
+        <span class="model-tag" onclick="copyLiteral('Qwen3.8-Flash', this)">Qwen3.8-Flash</span>
+        <span class="model-tag" onclick="copyLiteral('GLM-5.3', this)">GLM-5.3</span>
+        <span class="model-tag" onclick="copyLiteral('GLM-5.3-Flash', this)">GLM-5.3-Flash</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="step-num">4</span> 常见客户端接入配置</h2>
+
+      <h3>A. Cherry Studio / ChatBox / NextChat（通用图形客户端）</h3>
+      <ul>
+        <li><strong>提供商类型</strong>：选择 <code>OpenAI</code>（或 OpenAI 兼容）</li>
+        <li><strong>API 地址 (Base URL)</strong>：填 <code id="base-url-inline">__BASE_URL__</code>（注意<strong>不要</strong>在后面自己多加 <code>/chat/completions</code>）</li>
+        <li><strong>API 密钥 (API Key)</strong>：填第 2 步复制的密钥</li>
+        <li><strong>模型</strong>：点击「获取模型」或手动填入 <code>DeepSeek-V4.1-Flash</code></li>
+      </ul>
+
+      <h3>B. OpenAI Codex CLI（<code>~/.codex/config.toml</code>）</h3>
+      <p class="muted">Codex 默认使用新版 <code>responses</code> 协议，必须加上 <code>wire_api = "chat"</code> 才能兼容校内平台：</p>
+      <pre id="codex-cfg">[model_providers.hfut]
+name = "HFUT AI"
+base_url = "__BASE_URL__"
+env_key = "HFUT_API_KEY"
+wire_api = "chat"</pre>
+      <button class="btn" onclick="copyText('codex-cfg', this)">复制 Codex 配置</button>
+
+      <h3>C. VS Code 插件（Cline / Roo Code / Continue）</h3>
+      <ul>
+        <li>API Provider 选择 <code>OpenAI Compatible</code></li>
+        <li>Base URL 填 <code>__BASE_URL__</code></li>
+        <li>API Key 填你的平台密钥，Model ID 填 <code>DeepSeek-V4.1-Flash</code></li>
+      </ul>
+
+      <h3>D. 命令行快速连通测试（PowerShell / CMD）</h3>
+      <pre id="curl-cmd">curl __BASE_URL__/models -H "Authorization: Bearer 你的API_KEY"</pre>
+      <button class="btn" onclick="copyText('curl-cmd', this)">复制测试命令</button>
+    </div>
+
+    <div class="card">
+      <h2><span class="step-num">5</span> 日常使用与排错提示</h2>
+      <ul>
+        <li><strong>关闭窗口不会退出</strong>：点击右上角关闭按钮时，软件会自动最小化到右下角系统托盘继续在后台运行代理；如需彻底关闭请右键托盘图标选「退出」。</li>
+        <li><strong>Cookie 自动保活</strong>：软件每天凌晨 <code>03:00</code> 会自动静默重新登录一次，并且当请求发现登录态提前过期时也会自动重登续期。</li>
+        <li><strong>给同局域网的手机/平板用</strong>：在软件主界面勾选「允许局域网设备访问」，然后将 Base URL 中的 <code>127.0.0.1</code> 换成这台 Windows 电脑的局域网 IP（如 <code>192.168.1.x</code>）并在 Windows 防火墙放行端口即可。</li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var url = document.getElementById("base-url").textContent;
+      if (url.indexOf("__BASE_URL__") !== -1) {
+        var fallback = "http://127.0.0.1:8787/v1";
+        document.body.innerHTML = document.body.innerHTML.replace(/__BASE_URL__/g, fallback);
+      }
+    })();
+
+    function copyText(id, btn) {
+      var text = document.getElementById(id).innerText;
+      navigator.clipboard.writeText(text).then(function () {
+        var old = btn.innerText;
+        btn.innerText = "已复制 ✓";
+        setTimeout(function () { btn.innerText = old; }, 1500);
+      });
+    }
+
+    function copyLiteral(val, el) {
+      navigator.clipboard.writeText(val).then(function () {
+        var old = el.innerText;
+        el.innerText = val + " ✓";
+        setTimeout(function () { el.innerText = old; }, 1200);
+      });
+    }
+  </script>
+</body>
+</html>

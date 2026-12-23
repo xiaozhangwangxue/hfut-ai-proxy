@@ -1,0 +1,49 @@
+name: Build Windows Installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Build with PyInstaller
+        run: |
+          pyinstaller --noconfirm build_windows.spec
+
+      - name: Smoke test compiled executable
+        run: |
+          .\dist\HFUT-AI-Proxy\HFUT-AI-Proxy.exe --smoke-test
+          if (!(Test-Path .\smoke_ok.txt)) { throw "Smoke test failed: smoke_ok.txt not created" }
+          Remove-Item .\smoke_ok.txt
+
+      - name: Package Portable ZIP
+        run: |
+          Compress-Archive -Path .\dist\HFUT-AI-Proxy\* -DestinationPath .\HFUT-AI-Proxy-Portable.zip -Force
+
+      - name: Install Inno Setup & Build Setup.exe
+        run: |
+          choco install innosetup -y
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+
+      - name: Upload Windows Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: hfut-ai-proxy-windows
+          path: |
+            dist_installer/HFUT-AI-Proxy-Setup.exe
+            HFUT-AI-Proxy-Portable.zip
