@@ -84,6 +84,7 @@ class HFUTProxyApp:
         self.root.geometry("560x620")
         self.root.minsize(520, 560)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close_window)
+        self._apply_window_icon()
 
         self._build_ui()
         self._start_proxy_loop()
@@ -456,6 +457,23 @@ class HFUTProxyApp:
 
         threading.Thread(target=_loop, daemon=True).start()
 
+    def _apply_window_icon(self) -> None:
+        ico_path = get_resource_path("assets/app.ico")
+        png_path = get_resource_path("assets/app.png")
+        if sys.platform == "win32" and ico_path.exists():
+            try:
+                self.root.iconbitmap(str(ico_path))
+            except Exception:
+                pass
+        if png_path.exists():
+            try:
+                from PIL import Image, ImageTk
+
+                self._tk_icon = ImageTk.PhotoImage(Image.open(png_path))
+                self.root.iconphoto(True, self._tk_icon)
+            except Exception:
+                pass
+
     def _init_tray(self) -> None:
         if sys.platform != "win32":
             return
@@ -463,10 +481,14 @@ class HFUTProxyApp:
             import pystray
             from PIL import Image, ImageDraw
 
-            img = Image.new("RGBA", (64, 64), (37, 99, 235, 255))
-            draw = ImageDraw.Draw(img)
-            draw.rounded_rectangle([10, 10, 54, 54], radius=12, fill=(255, 255, 255, 255))
-            draw.text((19, 22), "AI", fill=(37, 99, 235, 255))
+            png_path = get_resource_path("assets/app.png")
+            if png_path.exists():
+                img = Image.open(png_path).convert("RGBA").resize((64, 64), Image.Resampling.LANCZOS)
+            else:
+                img = Image.new("RGBA", (64, 64), (37, 99, 235, 255))
+                draw = ImageDraw.Draw(img)
+                draw.rounded_rectangle([10, 10, 54, 54], radius=12, fill=(255, 255, 255, 255))
+                draw.text((19, 22), "AI", fill=(37, 99, 235, 255))
 
             menu = pystray.Menu(
                 pystray.MenuItem("显示主界面", lambda: self.root.after(0, self._show_from_tray), default=True),
@@ -536,6 +558,8 @@ def main() -> None:
             _ = sync_playwright
             _ = pystray
             assert get_resource_path("tutorial.html").exists(), "tutorial.html missing"
+            assert get_resource_path("assets/app.ico").exists(), "app.ico missing"
+            assert get_resource_path("assets/app.png").exists(), "app.png missing"
             (Path.cwd() / "smoke_ok.txt").write_text("OK", encoding="utf-8")
         except Exception:
             (Path.cwd() / "smoke_err.txt").write_text(traceback.format_exc(), encoding="utf-8")

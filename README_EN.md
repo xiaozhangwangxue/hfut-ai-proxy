@@ -1,0 +1,98 @@
+<div align="center">
+  <img src="assets/app.png" width="108" height="108" alt="HFUT AI Proxy Logo" />
+  <h1>HFUT AI Proxy</h1>
+  <p><strong>Local OpenAI-Compatible Desktop Bridge for HFUT Campus AI Platform via WebVPN</strong></p>
+  <p>
+    <a href="README.md">简体中文</a> · <a href="README_EN.md">English</a> ·
+    <a href="https://github.com/xiaozhangwangxue/hfut-ai-proxy/releases">Download Releases</a> ·
+    <a href="https://github.com/xiaozhangwangxue/hfut-ai-proxy/issues">Issues</a>
+  </p>
+  <p>
+    <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11-2563EB?style=flat-square" alt="Windows 10/11" />
+    <img src="https://img.shields.io/badge/Python-3.12%2B-0EA5E9?style=flat-square" alt="Python 3.12+" />
+    <img src="https://img.shields.io/badge/License-MIT-10B981?style=flat-square" alt="MIT License" />
+  </p>
+</div>
+
+---
+
+## Overview
+
+HFUT's internal AI platform (GPUStack) is only accessible inside the campus network. Connecting through WebVPN normally requires manual re-login, solving image captchas, and suffers from premature SSE stream truncation and local FakeIP proxy hijacking.
+
+**HFUT AI Proxy** runs a lightweight, reliable local OpenAI-compatible gateway (`http://127.0.0.1:8787/v1`) directly on your Windows PC:
+
+* **Zero-Dependency Windows Installer**: Ships as `HFUT-AI-Proxy-Setup.exe` and `HFUT-AI-Proxy-Portable.zip`. Uses Windows built-in **Microsoft Edge** without bundling a 200 MB Chromium binary.
+* **Automatic WebVPN Login & Captcha OCR**: Automatically logs in via CAS using local `ddddocr` captcha recognition (up to 5 retries, plus manual browser fallback).
+* **Daily Auto-Refresh & One-Click Manual Refresh**: Refreshes the WebVPN session daily at `03:00`, automatically recovers on wakeup if stale, and auto-renews seamlessly if upstream returns a `302` login redirect.
+* **Stable SSE Streaming Bridge**: Uses DoH resolution to bypass local TUN/FakeIP hijacking and bridges streaming `/v1/chat/completions` requests with keepalive heartbeats and full OpenAI SSE chunk conversion (`content`, `reasoning_content`, `tool_calls`, `usage`, `[DONE]`).
+* **Interactive Setup Guide on First Login**: Automatically opens the built-in setup tutorial in your browser right after login with one-click Base URL copy and client snippets.
+* **Local-Only Encrypted Credentials**: Stores credentials locally encrypted via Windows DPAPI (`CryptProtectData`).
+
+---
+
+## Download & Installation
+
+Download the latest release from [**GitHub Releases**](https://github.com/xiaozhangwangxue/hfut-ai-proxy/releases):
+
+| Package | File | Best For | Notes |
+| :--- | :--- | :--- | :--- |
+| **Installer (Recommended)** | `HFUT-AI-Proxy-Setup.exe` | Standard Windows 10/11 PCs | Installs to `%LOCALAPPDATA%\HFUT-AI-Proxy` without admin privileges; includes desktop shortcut & uninstaller |
+| **Portable ZIP** | `HFUT-AI-Proxy-Portable.zip` | Portable / USB usage | Extract and double-click `HFUT-AI-Proxy.exe` |
+| **Checksums** | `SHA256SUMS.txt` | Integrity verification | SHA-256 hashes for both artifacts |
+
+---
+
+## Quick Start
+
+1. Launch **HFUT AI Proxy**, enter your HFUT student ID and CAS password, and click **Login & Start Proxy**.
+2. Once logged in, the local server starts at `http://127.0.0.1:8787/v1` and opens the interactive tutorial page in your browser.
+3. Generate an API Key on the campus AI platform portal, then configure your client:
+   * **Cherry Studio / ChatBox / NextChat**: OpenAI provider with Base URL `http://127.0.0.1:8787/v1`
+   * **Codex CLI (`~/.codex/config.toml`)**:
+     ```toml
+     [model_providers.hfut]
+     name = "HFUT AI"
+     base_url = "http://127.0.0.1:8787/v1"
+     env_key = "HFUT_API_KEY"
+     wire_api = "chat"
+     ```
+   * **Available Models**: `DeepSeek-V4.1-Flash`, `Qwen3.8-Flash`, `GLM-5.3`, `GLM-5.3-Flash`
+
+---
+
+## Repository Layout
+
+```text
+.
+├── app.py                  # Tkinter GUI, system tray integration, daily refresh scheduler
+├── auth_helper.py          # CAS login, ddddocr captcha OCR, Windows DPAPI & autostart
+├── proxy_core.py           # aiohttp async proxy core, DoH resolver, SSE bridge
+├── tutorial.html           # Built-in interactive setup guide opened after login
+├── assets/                 # App icons (app.png / app.ico)
+├── tests/                  # Core unit tests
+├── build_windows.spec      # PyInstaller spec
+├── installer.iss           # Inno Setup script
+└── .github/workflows/      # GitHub Actions CI, smoke test, and tag release workflow
+```
+
+---
+
+## Build from Source
+
+```powershell
+pip install -r requirements.txt
+python -m unittest discover -s tests -v
+python app.py
+
+# Package Windows EXE & Setup Installer
+pyinstaller --noconfirm build_windows.spec
+iscc installer.iss
+```
+
+---
+
+## Security & License
+
+* Credentials are encrypted locally per Windows user via DPAPI; see [SECURITY.md](SECURITY.md).
+* Released under the [MIT License](LICENSE).

@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_all
 
-datas = [("tutorial.html", ".")]
+datas = [("tutorial.html", "."), ("assets", "assets")]
 binaries = []
 hiddenimports = ["pystray._win32", "PIL._tkinter_finder"]
 
@@ -31,6 +31,7 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name="HFUT-AI-Proxy",
+    icon="assets/app.ico",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

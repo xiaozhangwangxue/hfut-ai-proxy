@@ -363,6 +363,10 @@ class ProxyServer:
                     "webvpn_ip": self.webvpn_ip,
                 }
             )
+        if path_only in ("/favicon.png", "/assets/app.png") and self.tutorial_html_path:
+            icon_png = self.tutorial_html_path.parent / "assets" / "app.png"
+            if icon_png.exists():
+                return web.Response(body=icon_png.read_bytes(), content_type="image/png")
         if path_only in ("/tutorial", "/help") and self.tutorial_html_path and self.tutorial_html_path.exists():
             html = self.tutorial_html_path.read_text(encoding="utf-8")
             html = html.replace("__BASE_URL__", f"http://{request.host}/v1")
