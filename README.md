@@ -22,8 +22,8 @@
 
 **HFUT AI Proxy** 在你的 Windows 电脑本机启动一个轻量级、高稳定的 OpenAI 兼容代理服务（默认 `http://127.0.0.1:8787/v1`）：
 
-* **开箱即用，零环境依赖**：提供标准 Windows 安装程序 `HFUT-AI-Proxy-Setup.exe` 与免安装便携版，无需提前安装 Python。
-* **自动识别验证码登录 WebVPN**：优先调用 Windows 系统自带的 **Microsoft Edge** 与内置 `ddddocr` 视觉模型自动识别图形验证码（支持最多 5 次自动重试及手动浏览器登录兜底）。
+* **极简轻量，开箱即用**：纯 HTTP 直连登录 + 轻量化单模型 ONNX 验证码识别（**零 Playwright、零浏览器依赖**，安装包体积大幅压缩至 100 MB 以内），无需提前安装 Python。
+* **自动识别验证码登录 WebVPN**：纯异步协议直连合工大 CAS 完成密码 AES 加密与图形验证码识别（支持最多 5 次自动重试及手动粘贴 Cookie 兜底）。
 * **每天自动保活 + 随时手动刷新**：默认每天凌晨 `03:00` 自动静默刷新 Cookie；唤醒检测到登录态临期或代理请求触发 WebVPN `302` 重定向时也会自动续期；同时支持在主界面或右下角托盘随时手动一键刷新。
 * **解决 SSE 流式截断与重连**：内置 DoH 直连解析绕过本机梯子 FakeIP 劫持，并将校内 WebVPN 易断连的流式请求智能桥接为心保活 + 标准 OpenAI SSE 事件流（完整支持 `content`、`reasoning_content`、`tool_calls` 与 `usage`）。
 * **登录后自动弹出交互式教程**：首次登录成功自动打开配置向导网页，支持一键复制 Base URL、直达校内平台创建 API Key、常用客户端接入示例。
@@ -112,13 +112,12 @@
      * 优先引导下载最新 Release 中的 `HFUT-AI-Proxy-Setup.exe`（或 `HFUT-AI-Proxy-Portable.zip`）；
      * 如需从源码启动：创建 Python 3.12 虚拟环境，`pip install -r requirements.txt`，直接运行 `python app.py`（默认优先复用系统自带 Microsoft Edge，无需运行 `playwright install`）。
    * **macOS / Linux / 无桌面或无 `_tkinter` 环境**：
-     * 必须使用无头入口 **`cli.py`**（不依赖 `tkinter` 与 `pystray`）：
+     * 必须使用无头入口 **`cli.py`**（不依赖 `tkinter` 与 `pystray`，且无需下载任何浏览器）：
        ```bash
        git clone https://github.com/xiaozhangwangxue/hfut-ai-proxy.git
        cd hfut-ai-proxy
        python3 -m venv .venv && source .venv/bin/activate
-       pip install aiohttp ddddocr onnxruntime playwright Pillow
-       python -m playwright install chromium   # 若本机未安装 Edge/Chrome
+       pip install -r requirements.txt
        ```
 2. **安全注入学号密码并获取 Cookie**：
    * **安全红线**：严禁将学号、密码、Cookie 或 API Key 硬编码进任何代码或提交到 Git。

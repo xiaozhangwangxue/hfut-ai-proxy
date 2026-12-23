@@ -9,10 +9,12 @@
 import asyncio
 import json
 import socket
+import ssl
 import time
 from pathlib import Path
 from typing import Awaitable, Callable, Optional
 
+import certifi
 from aiohttp import ClientError, ClientSession, ClientTimeout, TCPConnector, web
 from aiohttp.abc import AbstractResolver
 
@@ -454,7 +456,13 @@ class ProxyServer:
                 return web.json_response({"error": str(e)}, status=502)
 
     async def start(self, host: str = "127.0.0.1", port: int = 8787) -> None:
-        connector = TCPConnector(limit=20, keepalive_timeout=8, resolver=DirectWebVPNResolver(self.webvpn_ip))
+        ssl_ctx = ssl.create_default_context(cafile=certifi.where())
+        connector = TCPConnector(
+            limit=20,
+            keepalive_timeout=8,
+            ssl=ssl_ctx,
+            resolver=DirectWebVPNResolver(self.webvpn_ip),
+        )
         timeout = ClientTimeout(total=None, connect=10, sock_read=180)
         self._session = ClientSession(connector=connector, timeout=timeout)
 

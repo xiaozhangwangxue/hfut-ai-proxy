@@ -1,11 +1,18 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_all
 
-datas = [("tutorial.html", "."), ("assets", "assets")]
+datas = [
+    ("tutorial.html", "."),
+    ("assets/app.ico", "assets"),
+    ("assets/app.png", "assets"),
+    ("assets/app.icns", "assets"),
+    ("assets/common_old.onnx", "assets"),
+    ("assets/old_charset.json", "assets"),
+]
 binaries = []
-hiddenimports = ["PIL._tkinter_finder", "plistlib"]
+hiddenimports = ["PIL._tkinter_finder", "plistlib", "certifi"]
 
-for pkg in ("ddddocr", "onnxruntime", "playwright", "cv2"):
+for pkg in ("onnxruntime", "certifi"):
     d, b, h = collect_all(pkg)
     datas += d
     binaries += b
@@ -20,7 +27,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=["tkinter.test", "unittest", "pydoc", "onnxruntime.quantization", "onnxruntime.tools", "cv2", "playwright"],
     noarchive=False,
 )
 pyz = PYZ(a.pure)
@@ -55,8 +62,8 @@ app = BUNDLE(
     info_plist={
         "CFBundleDisplayName": "合工大 AI 代理助手",
         "CFBundleName": "HFUT-AI-Proxy",
-        "CFBundleShortVersionString": "1.1.0",
-        "CFBundleVersion": "1.1.0",
+        "CFBundleShortVersionString": "1.3.0",
+        "CFBundleVersion": "1.3.0",
         "NSHighResolutionCapable": True,
     },
 )

@@ -22,8 +22,8 @@ HFUT's internal AI platform (GPUStack) is only accessible inside the campus netw
 
 **HFUT AI Proxy** runs a lightweight, reliable local OpenAI-compatible gateway (`http://127.0.0.1:8787/v1`) directly on your Windows PC:
 
-* **Zero-Dependency Windows Installer**: Ships as `HFUT-AI-Proxy-Setup.exe` and `HFUT-AI-Proxy-Portable.zip`. Uses Windows built-in **Microsoft Edge** without bundling a 200 MB Chromium binary.
-* **Automatic WebVPN Login & Captcha OCR**: Automatically logs in via CAS using local `ddddocr` captcha recognition (up to 5 retries, plus manual browser fallback).
+* **Ultra-Light Zero-Dependency Installers (< 100 MB)**: Uses pure HTTP CAS authentication + a single 13 MB ONNX OCR model (**no Playwright, no OpenCV, no browser download required**).
+* **Automatic WebVPN Login & Captcha OCR**: Pure async HTTP CAS flow with AES-128-ECB encryption and local ONNX captcha recognition (up to 5 retries, plus manual cookie fallback).
 * **Daily Auto-Refresh & One-Click Manual Refresh**: Refreshes the WebVPN session daily at `03:00`, automatically recovers on wakeup if stale, and auto-renews seamlessly if upstream returns a `302` login redirect.
 * **Stable SSE Streaming Bridge**: Uses DoH resolution to bypass local TUN/FakeIP hijacking and bridges streaming `/v1/chat/completions` requests with keepalive heartbeats and full OpenAI SSE chunk conversion (`content`, `reasoning_content`, `tool_calls`, `usage`, `[DONE]`).
 * **Interactive Setup Guide on First Login**: Automatically opens the built-in setup tutorial in your browser right after login with one-click Base URL copy and client snippets.
@@ -92,8 +92,7 @@ Users can ask an AI coding agent (**Codex / Claude Code / Antigravity / OpenClaw
      ```bash
      git clone https://github.com/xiaozhangwangxue/hfut-ai-proxy.git && cd hfut-ai-proxy
      python3 -m venv .venv && source .venv/bin/activate
-     pip install aiohttp ddddocr onnxruntime playwright Pillow
-     python -m playwright install chromium
+     pip install -r requirements.txt
      ```
 2. **Authenticate Safely (Never Hardcode Credentials)**:
    ```bash

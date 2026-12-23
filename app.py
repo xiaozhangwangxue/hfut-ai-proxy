@@ -20,9 +20,11 @@ import time
 import webbrowser
 from pathlib import Path
 import tkinter as tk
-from tkinter import messagebox, scrolledtext, ttk
+from tkinter import messagebox, scrolledtext, simpledialog, ttk
 
 from auth_helper import (
+    COOKIE_NAME,
+    SERVICE_URL,
     fetch_webvpn_cookie,
     get_data_dir,
     is_autostart_enabled,
@@ -245,7 +247,7 @@ class HFUTProxyApp:
         self.btn_login = ttk.Button(btns, text="登录并启动代理（自动弹出教程）", command=self.on_login_click)
         self.btn_login.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
 
-        ttk.Button(btns, text="手动浏览器登录", command=lambda: self.on_login_click(headed=True)).pack(
+        ttk.Button(btns, text="手动粘贴 Cookie", command=self.on_manual_cookie_click).pack(
             side=tk.LEFT, padx=(0, 6)
         )
         ttk.Button(btns, text="打开使用教程", command=self.open_tutorial).pack(side=tk.LEFT)
@@ -414,6 +416,25 @@ class HFUTProxyApp:
             self._update_status(f"运行中（已登录，最近刷新 {t_str}）· http://127.0.0.1:{port}/v1")
         else:
             self._update_status(f"代理待命（请先登录获取学校 WebVPN 凭据）· 端口 {port}")
+
+    def on_manual_cookie_click(self) -> None:
+        webbrowser.open(SERVICE_URL)
+        val = simpledialog.askstring(
+            APP_TITLE,
+            "已在浏览器打开 WebVPN 登录页。\n请登录后从开发者工具复制 wengine_vpn_ticketwebvpn_hfut_edu_cn 的值粘贴到此处：",
+            parent=self.root,
+        )
+        if not val:
+            return
+        val = val.strip()
+        cookie_val = val if val.startswith(f"{COOKIE_NAME}=") else f"{COOKIE_NAME}={val}"
+        self._write_cookie(cookie_val)
+        self.config["last_refresh_ts"] = time.time()
+        self.config["last_refresh_date"] = datetime.date.today().isoformat()
+        self._save_config()
+        self.log("已手动写入 WebVPN Cookie，本地代理已就绪。")
+        self._refresh_status_label()
+        self.open_tutorial()
 
     def on_login_click(self, headed: bool = False) -> None:
         user = self.var_user.get().strip()
@@ -611,18 +632,22 @@ def main() -> None:
 
         try:
             import tkinter  # noqa: F401
-            import ddddocr
+            import certifi
             from PIL import ImageTk  # noqa: F401
-            from playwright.sync_api import sync_playwright
+            import auth_helper
 
             if sys.platform == "win32":
                 import pystray  # noqa: F401
 
-            _ = ddddocr.DdddOcr(show_ad=False)
-            _ = sync_playwright
+            assert Path(certifi.where()).exists(), "certifi CA bundle missing"
+            enc = auth_helper.aes_ecb_encrypt("hello", "0123456789abcdef")
+            assert len(enc) > 0
+            auth_helper._get_ocr()
             assert get_resource_path("tutorial.html").exists(), "tutorial.html missing"
             assert get_resource_path("assets/app.ico").exists(), "app.ico missing"
             assert get_resource_path("assets/app.png").exists(), "app.png missing"
+            assert get_resource_path("assets/common_old.onnx").exists(), "common_old.onnx missing"
+            assert get_resource_path("assets/old_charset.json").exists(), "old_charset.json missing"
             (Path.cwd() / "smoke_ok.txt").write_text("OK", encoding="utf-8")
         except Exception:
             (Path.cwd() / "smoke_err.txt").write_text(traceback.format_exc(), encoding="utf-8")

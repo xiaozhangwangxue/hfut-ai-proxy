@@ -22,6 +22,16 @@ class TestCore(unittest.TestCase):
         self.assertNotEqual(token, plain)
         self.assertEqual(auth_helper.unprotect_secret(token), plain)
 
+    def test_aes_ecb_encrypt_known_vector(self):
+        # Verified OpenSSL AES-128-ECB PKCS7 Base64 vector for "hello" with key "0123456789abcdef"
+        out = auth_helper.aes_ecb_encrypt("hello", "0123456789abcdef")
+        self.assertEqual(out, "Z0x+8454yr2c7JwSWCOmOQ==")
+
+    def test_ocr_model_loads(self):
+        sess, charset = auth_helper._get_ocr()
+        self.assertIsNotNone(sess)
+        self.assertGreater(len(charset), 8000)
+
     def test_build_sse_events_complete(self):
         sample = {
             "id": "chatcmpl-123",

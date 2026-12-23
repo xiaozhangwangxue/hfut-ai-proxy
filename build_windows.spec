@@ -1,11 +1,17 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_all
 
-datas = [("tutorial.html", "."), ("assets", "assets")]
+datas = [
+    ("tutorial.html", "."),
+    ("assets/app.ico", "assets"),
+    ("assets/app.png", "assets"),
+    ("assets/common_old.onnx", "assets"),
+    ("assets/old_charset.json", "assets"),
+]
 binaries = []
-hiddenimports = ["pystray._win32", "PIL._tkinter_finder"]
+hiddenimports = ["pystray._win32", "PIL._tkinter_finder", "certifi"]
 
-for pkg in ("ddddocr", "onnxruntime", "playwright", "cv2"):
+for pkg in ("onnxruntime", "certifi"):
     d, b, h = collect_all(pkg)
     datas += d
     binaries += b
@@ -20,7 +26,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=["tkinter.test", "unittest", "pydoc", "onnxruntime.quantization", "onnxruntime.tools", "cv2", "playwright"],
     noarchive=False,
 )
 pyz = PYZ(a.pure)
