@@ -1,271 +1,913 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" type="image/png" href="/favicon.png" />
-  <title>合工大 AI 平台本地代理 - 使用教程</title>
+  <title>HFUT AI Proxy · 智能控制台与接入指南</title>
   <style>
+    /* ========= 主题变量（参考 Libraries.dev & Aceternity UI） ========= */
     :root {
-      --bg: #f6f8fc;
-      --card: #ffffff;
-      --text: #1e293b;
-      --muted: #64748b;
-      --primary: #2563eb;
-      --primary-hover: #1d4ed8;
-      --border: #e2e8f0;
-      --code-bg: #0f172a;
-      --code-text: #e2e8f0;
-      --ok-bg: #ecfdf5;
-      --ok-text: #065f46;
+      --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
     }
+
+    html[data-theme="dark"] {
+      --bg: #050811;
+      --bg-elevated: #0b1120;
+      --bg-card: rgba(17, 24, 39, 0.72);
+      --bg-subtle: rgba(30, 41, 59, 0.65);
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(56, 189, 248, 0.35);
+      --text: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #3b82f6;
+      --accent-glow: rgba(56, 189, 248, 0.16);
+      --dot-color: rgba(148, 163, 184, 0.18);
+      --code-bg: #0b1120;
+      --code-header: #111a2e;
+      --code-text: #e2e8f0;
+      --pill-bg: rgba(16, 185, 129, 0.14);
+      --pill-text: #34d399;
+      --pill-border: rgba(52, 211, 153, 0.3);
+      --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    html[data-theme="light"] {
+      --bg: #f4f7fb;
+      --bg-elevated: #ffffff;
+      --bg-card: rgba(255, 255, 255, 0.86);
+      --bg-subtle: rgba(241, 245, 249, 0.9);
+      --border: rgba(15, 23, 42, 0.1);
+      --border-strong: rgba(37, 99, 235, 0.35);
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --accent: #2563eb;
+      --accent-2: #06b6d4;
+      --accent-glow: rgba(37, 99, 235, 0.12);
+      --dot-color: rgba(15, 23, 42, 0.12);
+      --code-bg: #0f172a;
+      --code-header: #1e293b;
+      --code-text: #e2e8f0;
+      --pill-bg: rgba(16, 185, 129, 0.12);
+      --pill-text: #059669;
+      --pill-border: rgba(5, 150, 105, 0.28);
+      --shadow: 0 18px 45px rgba(15, 23, 42, 0.08);
+    }
+
     * { box-sizing: border-box; }
+
     body {
       margin: 0;
-      font-family: "Microsoft YaHei UI", "PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: "PingFang SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       background: var(--bg);
       color: var(--text);
       line-height: 1.65;
+      overflow-x: hidden;
+      transition: background 0.35s var(--ease-spring), color 0.35s var(--ease-spring);
     }
+
+    /* ========= React Bits Aurora + Aceternity Dot Grid 背景 ========= */
+    .bg-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .dot-grid {
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(var(--dot-color) 1.2px, transparent 1.2px);
+      background-size: 24px 24px;
+      mask-image: radial-gradient(ellipse 80% 70% at 50% 15%, #000 35%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 15%, #000 35%, transparent 100%);
+    }
+    .aurora {
+      position: absolute;
+      width: 72vw;
+      height: 46vh;
+      filter: blur(95px);
+      opacity: 0.34;
+      border-radius: 50%;
+      animation: auroraFloat 14s ease-in-out infinite alternate;
+    }
+    .aurora-1 {
+      top: -16vh;
+      left: -10vw;
+      background: radial-gradient(circle, #2563eb, transparent 68%);
+    }
+    .aurora-2 {
+      top: -12vh;
+      right: -12vw;
+      background: radial-gradient(circle, #06b6d4, transparent 68%);
+      animation-delay: -6s;
+    }
+    @keyframes auroraFloat {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(5vw, 4vh) scale(1.12); }
+    }
+
     .container {
-      max-width: 880px;
-      margin: 36px auto;
-      padding: 0 20px 60px;
+      max-width: 1020px;
+      margin: 0 auto;
+      padding: 28px 20px 80px;
     }
-    .hero {
-      background: linear-gradient(135deg, #1d4ed8, #3b82f6);
-      color: #fff;
-      border-radius: 16px;
-      padding: 28px 32px;
-      box-shadow: 0 12px 30px rgba(37, 99, 235, 0.18);
+
+    /* ========= 顶部导航栏 ========= */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
       margin-bottom: 24px;
+      animation: blurFadeIn 0.65s var(--ease-spring) both;
     }
-    .hero h1 { margin: 0 0 8px; font-size: 24px; }
-    .hero p { margin: 0; opacity: 0.92; font-size: 15px; }
-    .badge {
-      display: inline-block;
-      background: rgba(255,255,255,0.2);
-      padding: 3px 10px;
-      border-radius: 999px;
-      font-size: 12px;
-      margin-bottom: 10px;
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.01em;
     }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 24px 28px;
-      margin-bottom: 20px;
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+    .brand img {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      box-shadow: 0 6px 16px rgba(37, 99, 235, 0.28);
     }
-    .card h2 {
-      margin: 0 0 14px;
-      font-size: 18px;
+    .topbar-actions {
       display: flex;
       align-items: center;
       gap: 10px;
     }
-    .step-num {
-      width: 26px;
-      height: 26px;
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      background: var(--pill-bg);
+      color: var(--pill-text);
+      border: 1px solid var(--pill-border);
+      backdrop-filter: blur(12px);
+    }
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
-      background: var(--primary);
-      color: #fff;
-      font-size: 14px;
-      font-weight: 700;
+      background: currentColor;
+      position: relative;
+    }
+    .pulse-dot::after {
+      content: "";
+      position: absolute;
+      inset: -3px;
+      border-radius: 50%;
+      border: 1.5px solid currentColor;
+      animation: ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+    }
+    @keyframes ping {
+      75%, 100% { transform: scale(2); opacity: 0; }
+    }
+
+    .theme-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text);
       display: inline-flex;
       align-items: center;
       justify-content: center;
-    }
-    .copy-box {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      background: #f1f5f9;
-      border: 1px solid #cbd5e1;
-      border-radius: 10px;
-      padding: 10px 14px;
-      margin: 10px 0;
-    }
-    .copy-box code {
-      flex: 1;
-      font-family: Consolas, Monaco, monospace;
-      font-size: 15px;
-      font-weight: 600;
-      color: #0f172a;
-      word-break: break-all;
-    }
-    button.btn {
-      background: var(--primary);
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      padding: 8px 14px;
-      font-size: 13px;
-      font-weight: 600;
       cursor: pointer;
-      white-space: nowrap;
-      text-decoration: none;
-      display: inline-block;
+      backdrop-filter: blur(12px);
+      transition: transform 0.25s var(--ease-bounce), border-color 0.25s;
     }
-    button.btn:hover, a.btn:hover { background: var(--primary-hover); }
-    a.btn {
-      background: var(--primary);
-      color: #fff;
-      border-radius: 8px;
-      padding: 9px 16px;
-      font-size: 14px;
+    .theme-btn:hover { transform: scale(1.07); border-color: var(--border-strong); }
+    .theme-btn:active { transform: scale(0.94); }
+
+    /* ========= Hero + React Bits ShinyText ========= */
+    .hero {
+      text-align: center;
+      padding: 20px 12px 32px;
+      animation: blurFadeIn 0.75s var(--ease-spring) 0.05s both;
+    }
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 12px;
       font-weight: 600;
-      text-decoration: none;
-      display: inline-block;
-      margin-top: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      margin-bottom: 16px;
+      backdrop-filter: blur(10px);
     }
-    pre {
-      background: var(--code-bg);
-      color: var(--code-text);
-      padding: 14px 16px;
-      border-radius: 10px;
-      overflow-x: auto;
-      font-family: Consolas, Monaco, monospace;
-      font-size: 13px;
+    .shiny-title {
+      margin: 0 0 12px;
+      font-size: clamp(28px, 4.4vw, 44px);
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      line-height: 1.16;
+      background: linear-gradient(
+        115deg,
+        var(--text) 20%,
+        #38bdf8 45%,
+        #818cf8 55%,
+        var(--text) 80%
+      );
+      background-size: 220% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: shineSweep 5s linear infinite;
+    }
+    @keyframes shineSweep {
+      0% { background-position: 200% center; }
+      100% { background-position: -20% center; }
+    }
+    .hero p {
+      margin: 0 auto;
+      max-width: 650px;
+      color: var(--text-secondary);
+      font-size: 15.5px;
+    }
+
+    @keyframes blurFadeIn {
+      from { opacity: 0; filter: blur(8px); transform: translateY(14px); }
+      to { opacity: 1; filter: blur(0); transform: translateY(0); }
+    }
+
+    /* ========= Moving Border 光束核心拷贝框 (Aceternity UI) ========= */
+    .moving-border-wrap {
       position: relative;
+      border-radius: 18px;
+      padding: 1.5px;
+      overflow: hidden;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow);
+      animation: blurFadeIn 0.8s var(--ease-spring) 0.12s both;
     }
-    .models {
+    .moving-border-wrap::before {
+      content: "";
+      position: absolute;
+      inset: -150%;
+      background: conic-gradient(from 0deg, transparent 60%, #38bdf8 80%, #818cf8 92%, transparent 100%);
+      animation: borderSpin 4.2s linear infinite;
+    }
+    @keyframes borderSpin {
+      to { transform: rotate(360deg); }
+    }
+    .moving-border-inner {
+      position: relative;
+      background: var(--bg-elevated);
+      backdrop-filter: blur(20px);
+      border-radius: 16.5px;
+      padding: 20px 24px;
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 8px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
     }
-    .model-tag {
-      background: #eff6ff;
-      color: #1d4ed8;
-      border: 1px solid #bfdbfe;
-      border-radius: 8px;
-      padding: 5px 11px;
-      font-family: Consolas, Monaco, monospace;
+    .endpoint-label {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+    .endpoint-url {
+      font-family: "JetBrains Mono", Menlo, Consolas, monospace;
+      font-size: clamp(16px, 2.2vw, 20px);
+      font-weight: 700;
+      color: var(--text);
+      word-break: break-all;
+    }
+    .endpoint-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* ========= Spotlight Bento Grid (React Bits + Cult UI) ========= */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 18px;
+      margin-bottom: 22px;
+    }
+    .col-6 { grid-column: span 6; }
+    .col-12 { grid-column: span 12; }
+    @media (max-width: 860px) {
+      .col-6 { grid-column: span 12; }
+    }
+
+    .spotlight-card {
+      position: relative;
+      border-radius: 16px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      padding: 22px 24px;
+      backdrop-filter: blur(16px);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      transition: transform 0.35s var(--ease-spring), border-color 0.3s;
+    }
+    .spotlight-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(
+        420px circle at var(--mx, 50%) var(--my, 50%),
+        var(--accent-glow),
+        transparent 65%
+      );
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+    }
+    .spotlight-card:hover::before { opacity: 1; }
+    .spotlight-card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-2px);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .step-badge {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #2563eb, #06b6d4);
+      color: #fff;
       font-size: 13px;
-      cursor: pointer;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+      flex-shrink: 0;
     }
-    .tip {
-      background: var(--ok-bg);
-      color: var(--ok-text);
+    .card-title {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+    }
+    .muted { color: var(--text-secondary); font-size: 14px; margin: 6px 0 12px; }
+
+    /* ========= Animate UI 交互按钮与复制动效 ========= */
+    .btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 16px;
       border-radius: 10px;
-      padding: 12px 16px;
-      font-size: 14px;
-      margin-top: 12px;
+      font-size: 13.5px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      cursor: pointer;
+      text-decoration: none;
+      transition: transform 0.22s var(--ease-bounce), box-shadow 0.25s, background 0.25s;
+      white-space: nowrap;
     }
-    .muted { color: var(--muted); font-size: 14px; }
-    ul { padding-left: 20px; margin: 8px 0; }
-    li { margin-bottom: 6px; }
+    .btn:active { transform: scale(0.95); }
+    .btn-primary {
+      background: linear-gradient(135deg, #2563eb, #0ea5e9);
+      color: #fff;
+      box-shadow: 0 8px 20px rgba(37, 99, 235, 0.32);
+    }
+    .btn-primary:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 12px 26px rgba(14, 165, 233, 0.42);
+    }
+    .btn-ghost {
+      background: var(--bg-subtle);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .btn-ghost:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+
+    .btn.copied {
+      background: linear-gradient(135deg, #059669, #10b981) !important;
+      color: #fff !important;
+      border-color: transparent !important;
+      animation: popConfirm 0.38s var(--ease-bounce);
+    }
+    @keyframes popConfirm {
+      0% { transform: scale(0.92); }
+      60% { transform: scale(1.06); }
+      100% { transform: scale(1); }
+    }
+
+    /* ========= 模型交互芯片 ========= */
+    .models-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    @media (max-width: 560px) { .models-grid { grid-template-columns: 1fr; } }
+    .model-chip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      font-family: "JetBrains Mono", Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 0.25s var(--ease-bounce), border-color 0.25s, background 0.25s;
+    }
+    .model-chip:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px) scale(1.015);
+    }
+    .model-chip span.tag-hint {
+      font-family: inherit;
+      font-size: 11px;
+      color: var(--accent);
+      opacity: 0.85;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* ========= Motion Primitives 滑动胶囊选项卡 ========= */
+    .tabs-bar {
+      position: relative;
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 5px;
+      border-radius: 12px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    .tab-indicator {
+      position: absolute;
+      top: 5px;
+      left: 5px;
+      height: calc(100% - 10px);
+      border-radius: 8px;
+      background: linear-gradient(135deg, #2563eb, #0ea5e9);
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+      transition: transform 0.35s var(--ease-spring), width 0.35s var(--ease-spring);
+      z-index: 0;
+    }
+    .tab-btn {
+      position: relative;
+      z-index: 1;
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      padding: 7px 14px;
+      font-size: 13.5px;
+      font-weight: 600;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: color 0.25s;
+    }
+    .tab-btn.active { color: #fff; }
+    .tab-panel {
+      display: none;
+      animation: panelEnter 0.32s var(--ease-spring) both;
+    }
+    .tab-panel.active { display: block; }
+    @keyframes panelEnter {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ========= Libraries.dev 风格代码终端窗 ========= */
+    .terminal-box {
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      background: var(--code-bg);
+      margin: 12px 0;
+    }
+    .terminal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 14px;
+      background: var(--code-header);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    .mac-dots {
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .mac-dots i {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .mac-dots i:nth-child(1) { background: #ef4444; }
+    .mac-dots i:nth-child(2) { background: #f59e0b; }
+    .mac-dots i:nth-child(3) { background: #10b981; }
+    .term-lang {
+      font-family: "JetBrains Mono", Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      color: #94a3b8;
+      margin-left: 10px;
+    }
+    pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: "JetBrains Mono", Menlo, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--code-text);
+    }
+
+    /* ========= 在线实测面板 ========= */
+    .probe-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .probe-input {
+      flex: 1;
+      min-width: 220px;
+      padding: 9px 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--text);
+      font-family: "JetBrains Mono", Menlo, Consolas, monospace;
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.25s;
+    }
+    .probe-input:focus { border-color: var(--accent); }
+    .probe-result {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      display: none;
+    }
+
+    ul.clean-list {
+      padding-left: 18px;
+      margin: 8px 0 0;
+      color: var(--text-secondary);
+      font-size: 14px;
+    }
+    ul.clean-list li { margin-bottom: 8px; }
+    ul.clean-list strong { color: var(--text); }
+    code.inline {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-family: "JetBrains Mono", Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      color: var(--accent);
+    }
+
+    .reveal {
+      opacity: 0;
+      transform: translateY(16px);
+      transition: opacity 0.6s var(--ease-spring), transform 0.6s var(--ease-spring);
+    }
+    .reveal.visible { opacity: 1; transform: translateY(0); }
   </style>
 </head>
 <body>
+  <div class="bg-canvas">
+    <div class="dot-grid"></div>
+    <div class="aurora aurora-1"></div>
+    <div class="aurora aurora-2"></div>
+  </div>
+
   <div class="container">
-    <div class="hero">
-      <div class="badge">登录成功 · 本地代理服务已就绪</div>
-      <h1>合工大校内 AI 平台 · 本地代理使用教程</h1>
-      <p>软件已在你本机启动高速直连代理服务，并会在每天凌晨自动识别验证码刷新登录态，外网也能稳定使用校内大模型。</p>
-    </div>
-
-    <div class="card">
-      <h2><span class="step-num">1</span> 复制你的本地 API 地址（Base URL）</h2>
-      <p class="muted">本机所有客户端（Cherry Studio、ChatBox、Cursor、Cline、Codex 等）统一填写下面这个地址：</p>
-      <div class="copy-box">
-        <code id="base-url">__BASE_URL__</code>
-        <button class="btn" onclick="copyText('base-url', this)">复制地址</button>
+    <!-- 顶部栏 -->
+    <header class="topbar">
+      <div class="brand">
+        <img src="/favicon.png" alt="Logo" onerror="this.style.display='none'" />
+        <span>HFUT AI Proxy</span>
       </div>
-      <div class="tip">
-        只要本软件保持在右下角托盘运行，校外网络也能直接通过上面这个本地地址调用校内 AI 平台。
+      <div class="topbar-actions">
+        <div class="status-pill" id="live-status">
+          <span class="pulse-dot"></span>
+          <span id="live-status-text">正在检测本地服务...</span>
+        </div>
+        <button class="theme-btn" id="theme-toggle" title="切换暗色/亮色主题" aria-label="切换主题">
+          <svg id="theme-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Hero -->
+    <section class="hero">
+      <div class="hero-eyebrow">登录成功 · 本地高速直连网关已就绪</div>
+      <h1 class="shiny-title">合工大校内 AI 平台接入中心</h1>
+      <p>已绕过本地代理劫持与 WebVPN 流式截断，并在后台每日自动刷新认证态。复制下方 Base URL 即可接入任意 AI 客户端。</p>
+    </section>
+
+    <!-- Moving Border 核心 Base URL -->
+    <div class="moving-border-wrap">
+      <div class="moving-border-inner">
+        <div>
+          <div class="endpoint-label">OpenAI Compatible Base URL</div>
+          <div class="endpoint-url" id="base-url">__BASE_URL__</div>
+        </div>
+        <div class="endpoint-actions">
+          <button class="btn btn-primary" onclick="copyById('base-url', this)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span>一键复制地址</span>
+          </button>
+          <a class="btn btn-ghost" href="https://webvpn.hfut.edu.cn/http/77726476706e69737468656265737421a1a013d2746126022a5bc7fec802/" target="_blank">
+            打开校内 AI 平台创建 Key ↗
+          </a>
+        </div>
       </div>
     </div>
 
-    <div class="card">
-      <h2><span class="step-num">2</span> 前往校内平台创建你的 API Key</h2>
-      <p>你需要在学校 AI 平台生成一把属于自己的 API Key（只需做一次）：</p>
-      <ol>
-        <li>点击下方按钮打开学校 WebVPN 平台（在浏览器内正常登录一次）。</li>
-        <li>进入平台左侧或右上角的 <strong>「API 密钥」</strong> 页面，点击 <strong>创建密钥</strong> 并复制（通常以 <code>sk-</code> 或平台前缀开头）。</li>
-      </ol>
-      <a class="btn" href="https://webvpn.hfut.edu.cn/http/77726476706e69737468656265737421a1a013d2746126022a5bc7fec802/" target="_blank">打开学校 AI 平台创建 API Key ↗</a>
-    </div>
-
-    <div class="card">
-      <h2><span class="step-num">3</span> 可用模型名称（点击即可复制）</h2>
-      <p class="muted">在客户端添加模型时，请填写下面精确的模型 ID：</p>
-      <div class="models">
-        <span class="model-tag" onclick="copyLiteral('DeepSeek-V4.1-Flash', this)">DeepSeek-V4.1-Flash</span>
-        <span class="model-tag" onclick="copyLiteral('Qwen3.8-Flash', this)">Qwen3.8-Flash</span>
-        <span class="model-tag" onclick="copyLiteral('GLM-5.3', this)">GLM-5.3</span>
-        <span class="model-tag" onclick="copyLiteral('GLM-5.3-Flash', this)">GLM-5.3-Flash</span>
+    <!-- Bento Grid 第一行：API Key 引导 + 模型清单 -->
+    <div class="bento-grid">
+      <div class="spotlight-card col-6 reveal">
+        <div class="card-header">
+          <span class="step-badge">1</span>
+          <h2 class="card-title">获取 API Key 并现场实测</h2>
+        </div>
+        <p class="muted">
+          点击右上角 <strong>「打开校内 AI 平台创建 Key」</strong> 登录一次，进入平台 <strong>「API 密钥」</strong> 新建密钥并复制。你也可以直接在这里测试密钥是否可用：
+        </p>
+        <div class="probe-row">
+          <input type="password" id="test-api-key" class="probe-input" placeholder="粘贴你的校内平台 API Key（仅本地测试，不保存）" />
+          <button class="btn btn-primary" id="probe-btn" onclick="runProbe()">实时测试 /v1/models</button>
+        </div>
+        <div class="probe-result" id="probe-result"></div>
       </div>
-    </div>
 
-    <div class="card">
-      <h2><span class="step-num">4</span> 常见客户端接入配置</h2>
+      <div class="spotlight-card col-6 reveal">
+        <div class="card-header">
+          <span class="step-badge">2</span>
+          <h2 class="card-title">当前可用模型（点击复制）</h2>
+        </div>
+        <p class="muted">在各 AI 客户端填入精确模型 ID：</p>
+        <div class="models-grid" id="models-grid">
+          <div class="model-chip" onclick="copyLiteral('DeepSeek-V4.1-Flash', this)">
+            <span>DeepSeek-V4.1-Flash</span><span class="tag-hint">复制</span>
+          </div>
+          <div class="model-chip" onclick="copyLiteral('Qwen3.8-Flash', this)">
+            <span>Qwen3.8-Flash</span><span class="tag-hint">复制</span>
+          </div>
+          <div class="model-chip" onclick="copyLiteral('GLM-5.3', this)">
+            <span>GLM-5.3</span><span class="tag-hint">复制</span>
+          </div>
+          <div class="model-chip" onclick="copyLiteral('GLM-5.3-Flash', this)">
+            <span>GLM-5.3-Flash</span><span class="tag-hint">复制</span>
+          </div>
+        </div>
+      </div>
 
-      <h3>A. Cherry Studio / ChatBox / NextChat（通用图形客户端）</h3>
-      <ul>
-        <li><strong>提供商类型</strong>：选择 <code>OpenAI</code>（或 OpenAI 兼容）</li>
-        <li><strong>API 地址 (Base URL)</strong>：填 <code id="base-url-inline">__BASE_URL__</code>（注意<strong>不要</strong>在后面自己多加 <code>/chat/completions</code>）</li>
-        <li><strong>API 密钥 (API Key)</strong>：填第 2 步复制的密钥</li>
-        <li><strong>模型</strong>：点击「获取模型」或手动填入 <code>DeepSeek-V4.1-Flash</code></li>
-      </ul>
+      <!-- 第二行：滑动胶囊客户端接入指南 -->
+      <div class="spotlight-card col-12 reveal">
+        <div class="card-header">
+          <span class="step-badge">3</span>
+          <h2 class="card-title">客户端一键配置指南</h2>
+        </div>
 
-      <h3>B. OpenAI Codex CLI（<code>~/.codex/config.toml</code>）</h3>
-      <p class="muted">Codex 默认使用新版 <code>responses</code> 协议，必须加上 <code>wire_api = "chat"</code> 才能兼容校内平台：</p>
-      <pre id="codex-cfg">[model_providers.hfut]
+        <div class="tabs-bar" id="tabs-bar">
+          <div class="tab-indicator" id="tab-indicator"></div>
+          <button class="tab-btn active" data-tab="gui">Cherry Studio / ChatBox</button>
+          <button class="tab-btn" data-tab="codex">Codex CLI</button>
+          <button class="tab-btn" data-tab="vscode">VS Code (Cline / Continue)</button>
+          <button class="tab-btn" data-tab="code">Python / curl 测试</button>
+        </div>
+
+        <div class="tab-panel active" id="panel-gui">
+          <ul class="clean-list">
+            <li><strong>接口类型</strong>：选择 <code class="inline">OpenAI</code>（或 OpenAI 兼容模式）</li>
+            <li><strong>API 地址 (Base URL)</strong>：填写 <code class="inline" data-fill-url>__BASE_URL__</code>（<strong>切勿</strong>手动拼接 <code class="inline">/chat/completions</code>，也不要填校内 <code class="inline">172.31.x.x</code> 内网 IP）</li>
+            <li><strong>API 密钥 (API Key)</strong>：粘贴你在校内平台创建的密钥</li>
+            <li><strong>模型名称</strong>：点击「获取模型」或添加上方任意模型 ID</li>
+          </ul>
+        </div>
+
+        <div class="tab-panel" id="panel-codex">
+          <p class="muted">学校 GPUStack 平台对新版 <code class="inline">/v1/responses</code> 流事件支持不完整，配置 Codex 时请务必加上 <code class="inline">wire_api = "chat"</code>：</p>
+          <div class="terminal-box">
+            <div class="terminal-head">
+              <div class="mac-dots"><i></i><i></i><i></i><span class="term-lang">~/.codex/config.toml</span></div>
+              <button class="btn btn-ghost" style="padding:4px 10px;font-size:12px" onclick="copyById('codex-cfg', this)">复制配置</button>
+            </div>
+            <pre id="codex-cfg">[model_providers.hfut]
 name = "HFUT AI"
 base_url = "__BASE_URL__"
 env_key = "HFUT_API_KEY"
 wire_api = "chat"</pre>
-      <button class="btn" onclick="copyText('codex-cfg', this)">复制 Codex 配置</button>
+          </div>
+        </div>
 
-      <h3>C. VS Code 插件（Cline / Roo Code / Continue）</h3>
-      <ul>
-        <li>API Provider 选择 <code>OpenAI Compatible</code></li>
-        <li>Base URL 填 <code>__BASE_URL__</code></li>
-        <li>API Key 填你的平台密钥，Model ID 填 <code>DeepSeek-V4.1-Flash</code></li>
-      </ul>
+        <div class="tab-panel" id="panel-vscode">
+          <ul class="clean-list">
+            <li>在 <strong>Cline / Roo Code / Continue</strong> 中将 API Provider 设为 <code class="inline">OpenAI Compatible</code></li>
+            <li>Base URL 填入 <code class="inline" data-fill-url>__BASE_URL__</code></li>
+            <li>API Key 填入平台密钥，Model ID 推荐使用 <code class="inline">DeepSeek-V4.1-Flash</code> 或 <code class="inline">Qwen3.8-Flash</code></li>
+          </ul>
+        </div>
 
-      <h3>D. 命令行快速连通测试（PowerShell / CMD）</h3>
-      <pre id="curl-cmd">curl __BASE_URL__/models -H "Authorization: Bearer 你的API_KEY"</pre>
-      <button class="btn" onclick="copyText('curl-cmd', this)">复制测试命令</button>
-    </div>
+        <div class="tab-panel" id="panel-code">
+          <div class="terminal-box">
+            <div class="terminal-head">
+              <div class="mac-dots"><i></i><i></i><i></i><span class="term-lang">bash / powershell</span></div>
+              <button class="btn btn-ghost" style="padding:4px 10px;font-size:12px" onclick="copyById('curl-cmd', this)">复制命令</button>
+            </div>
+            <pre id="curl-cmd">curl __BASE_URL__/chat/completions \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer 你的API_KEY" \
+  -d '{"model":"DeepSeek-V4.1-Flash","messages":[{"role":"user","content":"你好"}],"stream":true}'</pre>
+          </div>
+        </div>
+      </div>
 
-    <div class="card">
-      <h2><span class="step-num">5</span> 日常使用与排错提示</h2>
-      <ul>
-        <li><strong>关闭窗口不会退出</strong>：点击右上角关闭按钮时，软件会自动最小化到右下角系统托盘继续在后台运行代理；如需彻底关闭请右键托盘图标选「退出」。</li>
-        <li><strong>Cookie 自动保活</strong>：软件每天凌晨 <code>03:00</code> 会自动静默重新登录一次，并且当请求发现登录态提前过期时也会自动重登续期。</li>
-        <li><strong>给同局域网的手机/平板用</strong>：在软件主界面勾选「允许局域网设备访问」，然后将 Base URL 中的 <code>127.0.0.1</code> 换成这台 Windows 电脑的局域网 IP（如 <code>192.168.1.x</code>）并在 Windows 防火墙放行端口即可。</li>
-      </ul>
+      <!-- 第三行：日常保活与跨端说明 -->
+      <div class="spotlight-card col-12 reveal">
+        <div class="card-header">
+          <span class="step-badge">4</span>
+          <h2 class="card-title">自动保活与多设备共享提示</h2>
+        </div>
+        <ul class="clean-list">
+          <li><strong>关闭窗口不中断服务</strong>：Windows 版关闭窗口会最小化到右下角系统托盘；macOS 版关闭窗口会保留在程序坞后台运行，点击程序坞图标即可随时唤醒主界面。</li>
+          <li><strong>自动刷新 Cookie</strong>：软件每天凌晨 <code class="inline">03:00</code> 自动无头刷新登录态；若代理期间检测到 Cookie 提前过期也会自动无感重登并重放请求。</li>
+          <li><strong>共享给同局域网手机/平板</strong>：在主界面勾选「允许局域网设备访问 (0.0.0.0)」，将客户端里的 <code class="inline">127.0.0.1</code> 换成当前电脑局域网 IP 即可。</li>
+        </ul>
+      </div>
     </div>
   </div>
 
   <script>
-    (function () {
-      var url = document.getElementById("base-url").textContent;
-      if (url.indexOf("__BASE_URL__") !== -1) {
-        var fallback = "http://127.0.0.1:8787/v1";
-        document.body.innerHTML = document.body.innerHTML.replace(/__BASE_URL__/g, fallback);
-      }
-    })();
+    // 1. 替换占位符（避免被服务端全局替换破坏正则字面量）
+    const PLACEHOLDER = "__BASE_" + "URL__";
+    const RAW_BASE = "__BASE_URL__";
+    const currentOrigin = (location.protocol.startsWith("http") ? location.origin : "http://127.0.0.1:8787");
+    const resolvedBaseUrl = RAW_BASE.includes(PLACEHOLDER) ? (currentOrigin + "/v1") : RAW_BASE;
+    document.getElementById("base-url").textContent = resolvedBaseUrl;
+    document.querySelectorAll("[data-fill-url]").forEach(el => { el.textContent = resolvedBaseUrl; });
+    document.getElementById("codex-cfg").textContent = document.getElementById("codex-cfg").textContent.replaceAll(PLACEHOLDER, resolvedBaseUrl);
+    document.getElementById("curl-cmd").textContent = document.getElementById("curl-cmd").textContent.replaceAll(PLACEHOLDER, resolvedBaseUrl);
 
-    function copyText(id, btn) {
-      var text = document.getElementById(id).innerText;
-      navigator.clipboard.writeText(text).then(function () {
-        var old = btn.innerText;
-        btn.innerText = "已复制 ✓";
-        setTimeout(function () { btn.innerText = old; }, 1500);
+    // 2. Spotlight 鼠标跟随聚光灯
+    document.querySelectorAll(".spotlight-card").forEach(card => {
+      card.addEventListener("mousemove", e => {
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+        card.style.setProperty("--my", `${e.clientY - rect.top}px`);
+      });
+    });
+
+    // 3. 主题切换（默认炫酷暗色极光主题，点击可切换亮色）
+    const root = document.documentElement;
+    const savedTheme = localStorage.getItem("hfut_ai_theme") || "dark";
+    root.setAttribute("data-theme", savedTheme);
+    document.getElementById("theme-toggle").addEventListener("click", () => {
+      const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      localStorage.setItem("hfut_ai_theme", next);
+    });
+
+    // 4. Motion Primitives 滑动胶囊 Tab 切换
+    const tabBtns = document.querySelectorAll(".tab-btn");
+    const indicator = document.getElementById("tab-indicator");
+    function moveIndicator(btn) {
+      indicator.style.width = `${btn.offsetWidth}px`;
+      indicator.style.transform = `translateX(${btn.offsetLeft - 5}px)`;
+    }
+    window.addEventListener("load", () => {
+      const active = document.querySelector(".tab-btn.active");
+      if (active) moveIndicator(active);
+    });
+    window.addEventListener("resize", () => {
+      const active = document.querySelector(".tab-btn.active");
+      if (active) moveIndicator(active);
+    });
+    tabBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        tabBtns.forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("panel-" + btn.dataset.tab).classList.add("active");
+        moveIndicator(btn);
+      });
+    });
+
+    // 5. Scroll Reveal 滚动入场（首屏加载后兜底全部显现）
+    const revealEls = Array.from(document.querySelectorAll(".reveal"));
+    const io = new IntersectionObserver(entries => {
+      entries.forEach((en, idx) => {
+        if (en.isIntersecting) {
+          setTimeout(() => en.target.classList.add("visible"), idx * 60);
+          io.unobserve(en.target);
+        }
+      });
+    }, { threshold: 0.05 });
+    revealEls.forEach(el => io.observe(el));
+    setTimeout(() => revealEls.forEach((el, i) => setTimeout(() => el.classList.add("visible"), i * 70)), 250);
+
+    // 6. 一键复制动画
+    function copyById(id, btn) {
+      const txt = document.getElementById(id).innerText;
+      navigator.clipboard.writeText(txt).then(() => flashCopied(btn));
+    }
+    function copyLiteral(val, el) {
+      navigator.clipboard.writeText(val).then(() => {
+        const hint = el.querySelector(".tag-hint");
+        if (hint) {
+          const old = hint.textContent;
+          hint.textContent = "已复制 ✓";
+          setTimeout(() => { hint.textContent = old; }, 1200);
+        }
       });
     }
+    function flashCopied(btn) {
+      const span = btn.querySelector("span") || btn;
+      const old = span.textContent;
+      btn.classList.add("copied");
+      span.textContent = "已复制 ✓";
+      setTimeout(() => {
+        btn.classList.remove("copied");
+        span.textContent = old;
+      }, 1500);
+    }
 
-    function copyLiteral(val, el) {
-      navigator.clipboard.writeText(val).then(function () {
-        var old = el.innerText;
-        el.innerText = val + " ✓";
-        setTimeout(function () { el.innerText = old; }, 1200);
-      });
+    // 7. 实时检测本地服务健康状态 & /v1/models 实测
+    async function pollHealth() {
+      const el = document.getElementById("live-status-text");
+      try {
+        const res = await fetch(currentOrigin + "/health");
+        const data = await res.json();
+        el.textContent = data.has_cookie ? "服务在线 · WebVPN 已就绪" : "服务在线 · 待登录";
+      } catch {
+        el.textContent = "本地服务未连接";
+      }
+    }
+    pollHealth();
+    setInterval(pollHealth, 10000);
+
+    async function runProbe() {
+      const key = document.getElementById("test-api-key").value.trim();
+      const box = document.getElementById("probe-result");
+      const btn = document.getElementById("probe-btn");
+      box.style.display = "block";
+      box.textContent = "正在通过本地代理直连校内平台测试...";
+      btn.disabled = true;
+      const t0 = performance.now();
+      try {
+        const headers = key ? { "Authorization": "Bearer " + key } : {};
+        const res = await fetch(resolvedBaseUrl + "/models", { headers });
+        const ms = Math.round(performance.now() - t0);
+        const body = await res.json();
+        if (res.ok && body.data) {
+          const ids = body.data.map(m => m.id).join("、");
+          box.innerHTML = `<strong style="color:#10b981">连通成功 (${ms} ms)</strong> · 检测到 ${body.data.length} 个模型：${ids}`;
+        } else {
+          box.innerHTML = `<strong style="color:#f59e0b">已直通学校平台 (${res.status}, ${ms} ms)</strong>：${body.error?.message || JSON.stringify(body)}`;
+        }
+      } catch (e) {
+        box.innerHTML = `<strong style="color:#ef4444">请求失败</strong>：${e}`;
+      } finally {
+        btn.disabled = false;
+      }
     }
   </script>
 </body>

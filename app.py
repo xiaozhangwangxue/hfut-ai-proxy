@@ -153,17 +153,30 @@ class HFUTProxyApp:
         ui_font = "PingFang SC" if sys.platform == "darwin" else "Microsoft YaHei UI"
         mono_font = "Menlo" if sys.platform == "darwin" else "Consolas"
 
-        main = ttk.Frame(self.root, padding=16)
+        main = ttk.Frame(self.root, padding=18)
         main.pack(fill=tk.BOTH, expand=True)
 
-        header = ttk.Label(main, text="合工大校内 AI 平台 · 本地代理助手", font=(ui_font, 15, "bold"))
-        header.pack(anchor=tk.W)
-        sub = ttk.Label(
-            main,
-            text="无需校内网，登录后自动识别验证码并在本机启动 OpenAI 兼容接口服务",
-            foreground="#555555",
-        )
-        sub.pack(anchor=tk.W, pady=(2, 12))
+        header_row = ttk.Frame(main)
+        header_row.pack(fill=tk.X, pady=(0, 12))
+        png_path = get_resource_path("assets/app.png")
+        if png_path.exists():
+            try:
+                from PIL import Image, ImageTk
+
+                self._header_logo = ImageTk.PhotoImage(Image.open(png_path).convert("RGBA").resize((46, 46), Image.Resampling.LANCZOS))
+                ttk.Label(header_row, image=self._header_logo).pack(side=tk.LEFT, padx=(0, 12))
+            except Exception:
+                pass
+
+        title_col = ttk.Frame(header_row)
+        title_col.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        ttk.Label(title_col, text="合工大校内 AI 平台 · 本地代理助手", font=(ui_font, 15, "bold")).pack(anchor=tk.W)
+        ttk.Label(
+            title_col,
+            text="无需校园网 · 自动识别验证码 · 本地 OpenAI 兼容网关",
+            foreground="#64748b",
+            font=(ui_font, 10),
+        ).pack(anchor=tk.W, pady=(2, 0))
 
         # 账号表单
         form = ttk.LabelFrame(main, text="统一身份认证 (CAS) 凭据", padding=12)
@@ -254,10 +267,21 @@ class HFUTProxyApp:
         ttk.Entry(url_row, textvariable=self.var_url, state="readonly").pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
         ttk.Button(url_row, text="复制 Base URL", command=self.copy_base_url).pack(side=tk.LEFT)
 
-        # 运行日志
+        # 运行日志（深色极客终端风）
         log_box = ttk.LabelFrame(main, text="运行日志", padding=8)
         log_box.pack(fill=tk.BOTH, expand=True)
-        self.log_text = scrolledtext.ScrolledText(log_box, height=10, state=tk.DISABLED, font=(mono_font, 10))
+        self.log_text = scrolledtext.ScrolledText(
+            log_box,
+            height=10,
+            state=tk.DISABLED,
+            font=(mono_font, 10),
+            bg="#0f172a",
+            fg="#e2e8f0",
+            insertbackground="#38bdf8",
+            relief=tk.FLAT,
+            padx=8,
+            pady=8,
+        )
         self.log_text.pack(fill=tk.BOTH, expand=True)
 
     def _current_port(self) -> int:
