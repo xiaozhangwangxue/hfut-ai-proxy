@@ -127,6 +127,7 @@ async def _serve_async(host: str, port: int, auto_refresh: bool, store: CliStore
         refresh_cookie_cb=refresh_cb,
         tutorial_html_path=tutorial_path,
         webvpn_ip=webvpn_ip,
+        stats_file=store.data_dir / "usage_stats.json",
     )
     await server.start(host=host, port=port)
 

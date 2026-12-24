@@ -10,6 +10,7 @@ import auth_helper  # noqa: E402
 import cli  # noqa: E402
 import linux_entry  # noqa: E402
 import proxy_core  # noqa: E402
+import usage_stats  # noqa: E402
 
 
 class TestCore(unittest.TestCase):
@@ -17,6 +18,34 @@ class TestCore(unittest.TestCase):
         self.assertTrue(callable(cli.main))
         self.assertEqual(cli.DEFAULT_PORT, 8787)
         self.assertIn("serve", linux_entry.CLI_COMMANDS)
+
+    def test_usage_tracker_record_and_summary(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            stats_path = Path(tmp) / "usage_stats.json"
+            tracker = usage_stats.UsageTracker(stats_path)
+            tracker.record(
+                model="DeepSeek-V4.1-Flash",
+                prompt_tokens=1200,
+                completion_tokens=450,
+                reasoning_tokens=150,
+                elapsed_ms=900,
+                tokens_per_second=82.5,
+            )
+            summary = tracker.summary("today")
+            self.assertEqual(summary["summary"]["requests"], 1)
+            self.assertEqual(summary["summary"]["prompt_tokens"], 1200)
+            self.assertEqual(summary["summary"]["completion_tokens"], 450)
+            self.assertEqual(summary["summary"]["reasoning_tokens"], 150)
+            self.assertEqual(summary["summary"]["total_tokens"], 1650)
+            self.assertEqual(len(summary["by_model"]), 1)
+            self.assertGreater(summary["summary"]["saved_cny"], 0)
+
+            tracker_reloaded = usage_stats.UsageTracker(stats_path)
+            self.assertEqual(tracker_reloaded.summary("all")["summary"]["total_tokens"], 1650)
+            tracker_reloaded.reset()
+            self.assertEqual(tracker_reloaded.summary("all")["summary"]["requests"], 0)
 
     def test_secret_roundtrip(self):
         plain = "sample_secret_!@#"

@@ -176,10 +176,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p release_files
-          cp artifacts/hfut-ai-proxy-windows/HFUT-AI-Proxy-Setup.exe release_files/
-          cp artifacts/hfut-ai-proxy-windows/HFUT-AI-Proxy-Windows-Portable.zip release_files/
-          cp artifacts/hfut-ai-proxy-linux/HFUT-AI-Proxy-Linux-x86_64.tar.gz release_files/
-          cp artifacts/hfut-ai-proxy-linux/HFUT-AI-Proxy-linux-amd64.deb release_files/
+          find artifacts -type f \( -name "*.exe" -o -name "*.zip" -o -name "*.tar.gz" -o -name "*.deb" \) -exec cp {} release_files/ \;
           cd release_files
           sha256sum HFUT-AI-Proxy-Setup.exe HFUT-AI-Proxy-Windows-Portable.zip HFUT-AI-Proxy-Linux-x86_64.tar.gz HFUT-AI-Proxy-linux-amd64.deb > SHA256SUMS.txt
           cat SHA256SUMS.txt
@@ -191,4 +188,4 @@ jobs:
             SHA256SUMS.txt \
             --repo "${{ github.repository }}" \
             --title "HFUT AI Proxy ${{ github.ref_name }}" \
-            --notes "全平台轻量化版本（Windows / macOS / Linux x86_64），纯 HTTP CAS 认证 + 单模型 ONNX 验证码识别，全安装包均在 100 MB 以内。"
+            --notes "全平台轻量化版本（Windows / macOS / Linux x86_64），纯 HTTP CAS 认证 + 单模型 ONNX 验证码识别 + CC Switch 风格 Token 统计看板。"

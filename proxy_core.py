@@ -1,9 +1,9 @@
 """
 本地直连异步流式代理内核：
 - 绕过本机 FakeIP 劫持，直连合工大 WebVPN 真实公网 IP
-- 将 /v1/chat/completions 的 stream=true 请求转为非流式拉取 + 心跳保活 + 标准 SSE 转换，
-  彻底避免 WebVPN 中途截断流式响应
-- 当检测到 WebVPN 返回 302 登录重定向时，自动触发回调刷新 Cookie 并重试
+- 将 /v1/chat/completions 的 stream=true 请求转为非流式拉取 + 心跳保活 + 标准 SSE 转换
+- 当检测到 WebVPN 返回 302 登录重定向时，单飞并发保护自动刷新 Cookie 并重试
+- 内置 Token 用量统计（UsageTracker）与 /api/stats、/api/stats/reset 接口
 """
 
 import asyncio
@@ -17,6 +17,8 @@ from typing import Awaitable, Callable, Optional
 import certifi
 from aiohttp import ClientError, ClientSession, ClientTimeout, TCPConnector, web
 from aiohttp.abc import AbstractResolver
+
+from usage_stats import UsageTracker, extract_usage_from_response, extract_usage_from_sse_bytes
 
 WEBVPN_ORIGIN = "https://webvpn.hfut.edu.cn"
 WEBVPN_HOST = "webvpn.hfut.edu.cn"
@@ -221,13 +223,18 @@ class ProxyServer:
         tutorial_html_path: Optional[Path] = None,
         log_cb: Optional[Callable[[str], None]] = None,
         webvpn_ip: str = WEBVPN_DEFAULT_IP,
+        stats_file: Optional[Path] = None,
+        on_stats_updated: Optional[Callable[[dict], None]] = None,
     ) -> None:
         self.get_cookie = get_cookie
         self.refresh_cookie_cb = refresh_cookie_cb
         self.tutorial_html_path = tutorial_html_path
         self.log_cb = log_cb or (lambda msg: print(msg, flush=True))
         self.webvpn_ip = webvpn_ip
+        self.on_stats_updated = on_stats_updated
+        self.tracker = UsageTracker(stats_file) if stats_file else None
         self._refresh_lock = asyncio.Lock()
+        self._last_refresh_fail_ts = 0.0
         self._runner: Optional[web.AppRunner] = None
         self._site: Optional[web.TCPSite] = None
         self._session: Optional[ClientSession] = None
@@ -238,34 +245,113 @@ class ProxyServer:
         except Exception:
             pass
 
-    async def _try_refresh_cookie(self) -> Optional[str]:
+    def _record_usage_json(self, raw: bytes, fallback_model: str, elapsed_ms: int, status: int, endpoint: str) -> None:
+        if not self.tracker or status != 200:
+            return
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except Exception:
+            return
+        if not isinstance(data, dict):
+            return
+        parsed = extract_usage_from_response(data)
+        if not parsed:
+            return
+        self.tracker.record(
+            model=parsed["model"] if parsed["model"] != "unknown" else fallback_model,
+            prompt_tokens=parsed["prompt_tokens"],
+            completion_tokens=parsed["completion_tokens"],
+            reasoning_tokens=parsed["reasoning_tokens"],
+            total_tokens=parsed["total_tokens"],
+            elapsed_ms=elapsed_ms,
+            status=status,
+            tokens_per_second=parsed.get("tokens_per_second"),
+            ttft_ms=parsed.get("ttft_ms"),
+            endpoint=endpoint,
+        )
+        if self.on_stats_updated:
+            try:
+                self.on_stats_updated(self.tracker.summary("today"))
+            except Exception:
+                pass
+
+    def _record_usage_sse(self, tail_bytes: bytes, fallback_model: str, elapsed_ms: int, status: int, endpoint: str) -> None:
+        if not self.tracker or status != 200:
+            return
+        parsed = extract_usage_from_sse_bytes(tail_bytes)
+        if not parsed:
+            return
+        self.tracker.record(
+            model=parsed["model"] if parsed["model"] != "unknown" else fallback_model,
+            prompt_tokens=parsed["prompt_tokens"],
+            completion_tokens=parsed["completion_tokens"],
+            reasoning_tokens=parsed["reasoning_tokens"],
+            total_tokens=parsed["total_tokens"],
+            elapsed_ms=elapsed_ms,
+            status=status,
+            tokens_per_second=parsed.get("tokens_per_second"),
+            ttft_ms=parsed.get("ttft_ms"),
+            endpoint=endpoint,
+        )
+        if self.on_stats_updated:
+            try:
+                self.on_stats_updated(self.tracker.summary("today"))
+            except Exception:
+                pass
+
+    async def _try_refresh_cookie(self, stale_cookie: str = "") -> Optional[str]:
         if not self.refresh_cookie_cb:
             return None
         async with self._refresh_lock:
+            # 1) 若并发请求在排队期间已经成功更新了 Cookie，直接复用不再重复踢号重登
+            latest = self.get_cookie()
+            if latest and stale_cookie and latest != stale_cookie:
+                return latest
+            # 2) 若 20 秒内刚失败过一次，不再短时间内重复轰炸学校 CAS
+            if (time.monotonic() - self._last_refresh_fail_ts) < 20.0:
+                return None
+
             self._log("检测到 WebVPN 登录态失效，正在自动刷新 Cookie...")
-            return await self.refresh_cookie_cb()
+            new_ck = await self.refresh_cookie_cb()
+            if not new_ck:
+                self._last_refresh_fail_ts = time.monotonic()
+            else:
+                self._last_refresh_fail_ts = 0.0
+            return new_ck
 
     async def _fetch_non_streaming(
         self, target_url: str, headers: dict, payload_bytes: bytes
     ) -> tuple[int, dict, bytes]:
         assert self._session is not None
         last_err = None
+        req_headers = dict(headers)
         for attempt in range(2):
             try:
                 async with self._session.post(
-                    target_url, headers=headers, data=payload_bytes, allow_redirects=False
+                    target_url, headers=req_headers, data=payload_bytes, allow_redirects=False
                 ) as upstream:
                     raw = await upstream.read()
                     if (
                         300 <= upstream.status < 400
                         and "/login" in (upstream.headers.get("Location") or "")
-                        and attempt == 0
                     ):
-                        new_cookie = await self._try_refresh_cookie()
-                        if new_cookie:
-                            headers = dict(headers)
-                            headers["Cookie"] = new_cookie
-                            continue
+                        if attempt == 0:
+                            new_cookie = await self._try_refresh_cookie(req_headers.get("Cookie", ""))
+                            if new_cookie:
+                                req_headers["Cookie"] = new_cookie
+                                continue
+                        err_json = json.dumps(
+                            {
+                                "error": {
+                                    "message": "WebVPN 会话已失效且自动续期未完成，请稍后重试或点击「手动粘贴 Cookie」。",
+                                    "type": "webvpn_auth_error",
+                                    "code": 401,
+                                }
+                            },
+                            ensure_ascii=False,
+                        ).encode("utf-8")
+                        return 401, {"Content-Type": "application/json"}, err_json
+
                     resp_headers = {
                         k: v
                         for k, v in upstream.headers.items()
@@ -282,6 +368,7 @@ class ProxyServer:
         self, request: web.Request, target_url: str, headers: dict, req_json: dict
     ) -> web.StreamResponse:
         include_usage = bool((req_json.get("stream_options") or {}).get("include_usage", True))
+        req_model = str(req_json.get("model") or "unknown")
         upstream_json = dict(req_json)
         upstream_json["stream"] = False
         upstream_json.pop("stream_options", None)
@@ -308,8 +395,8 @@ class ProxyServer:
                     await resp.write(b": keepalive\n\n")
 
             status, _, raw = await task
-            elapsed = time.monotonic() - t0
-            self._log(f"POST /v1/chat/completions -> {status} ({len(raw)} bytes, {elapsed:.2f}s)")
+            elapsed_ms = int((time.monotonic() - t0) * 1000)
+            self._log(f"POST /v1/chat/completions -> {status} ({len(raw)} bytes, {elapsed_ms / 1000:.2f}s)")
 
             if status != 200:
                 err_msg = raw.decode("utf-8", errors="replace")
@@ -325,6 +412,7 @@ class ProxyServer:
                 await resp.write_eof()
                 return resp
 
+            self._record_usage_json(raw, req_model, elapsed_ms, status, "/v1/chat/completions")
             data = json.loads(raw.decode("utf-8"))
             for ev in build_sse_events(data, include_usage=include_usage):
                 await resp.write(ev)
@@ -334,9 +422,9 @@ class ProxyServer:
             task.cancel()
             return web.Response(status=499)
         except Exception as e:
-            self._log(f"流式桥接异常: {e}")
+            self._log(f"流式桥接异常: {e or type(e).__name__}")
             try:
-                err_payload = {"error": {"message": str(e), "type": "proxy_error"}}
+                err_payload = {"error": {"message": str(e or type(e).__name__), "type": "proxy_error"}}
                 await resp.write(f"data: {json.dumps(err_payload, ensure_ascii=False)}\n\n".encode("utf-8"))
                 await resp.write(b"data: [DONE]\n\n")
                 await resp.write_eof()
@@ -365,18 +453,33 @@ class ProxyServer:
                     "webvpn_ip": self.webvpn_ip,
                 }
             )
+        if path_only == "/api/stats":
+            range_key = request.query.get("range", "7d")
+            if self.tracker:
+                return web.json_response(self.tracker.summary(range_key))
+            return web.json_response({"range": range_key, "summary": {}, "today": {}, "daily": [], "hourly": [], "by_model": [], "recent": []})
+        if path_only == "/api/stats/reset" and request.method == "POST":
+            if self.tracker:
+                self.tracker.reset()
+                if self.on_stats_updated:
+                    try:
+                        self.on_stats_updated(self.tracker.summary("today"))
+                    except Exception:
+                        pass
+            return web.json_response({"ok": True})
+
         if path_only in ("/favicon.png", "/assets/app.png") and self.tutorial_html_path:
             icon_png = self.tutorial_html_path.parent / "assets" / "app.png"
             if icon_png.exists():
                 return web.Response(body=icon_png.read_bytes(), content_type="image/png")
-        if path_only in ("/tutorial", "/help") and self.tutorial_html_path and self.tutorial_html_path.exists():
+        if path_only in ("/tutorial", "/help", "/stats", "/") and self.tutorial_html_path and self.tutorial_html_path.exists():
             html = self.tutorial_html_path.read_text(encoding="utf-8")
             html = html.replace("__BASE_URL__", f"http://{request.host}/v1")
             return web.Response(text=html, content_type="text/html", charset="utf-8")
 
         cookie = self.get_cookie()
         if not cookie:
-            new_cookie = await self._try_refresh_cookie()
+            new_cookie = await self._try_refresh_cookie("")
             cookie = new_cookie or ""
         if not cookie:
             return web.json_response(
@@ -395,16 +498,19 @@ class ProxyServer:
         headers["Accept-Encoding"] = "identity"
 
         body = await request.read() if request.can_read_body else None
-
-        if request.method == "POST" and path_only == "/v1/chat/completions" and body:
+        req_model = "unknown"
+        if body:
             try:
-                req_json = json.loads(body.decode("utf-8"))
-                if req_json.get("stream") is True:
-                    return await self._handle_chat_stream_bridge(request, target_url, headers, req_json)
+                parsed_req = json.loads(body.decode("utf-8"))
+                if isinstance(parsed_req, dict):
+                    req_model = str(parsed_req.get("model") or "unknown")
+                    if request.method == "POST" and path_only == "/v1/chat/completions" and parsed_req.get("stream") is True:
+                        return await self._handle_chat_stream_bridge(request, target_url, headers, parsed_req)
             except Exception:
                 pass
 
         assert self._session is not None
+        t0 = time.monotonic()
         for attempt in range(2):
             try:
                 async with self._session.request(
@@ -414,15 +520,22 @@ class ProxyServer:
                     data=body,
                     allow_redirects=False,
                 ) as upstream:
-                    if (
-                        300 <= upstream.status < 400
-                        and "/login" in (upstream.headers.get("Location") or "")
-                        and attempt == 0
-                    ):
-                        new_cookie = await self._try_refresh_cookie()
-                        if new_cookie:
-                            headers["Cookie"] = new_cookie
-                            continue
+                    if 300 <= upstream.status < 400 and "/login" in (upstream.headers.get("Location") or ""):
+                        if attempt == 0:
+                            new_cookie = await self._try_refresh_cookie(headers.get("Cookie", ""))
+                            if new_cookie:
+                                headers["Cookie"] = new_cookie
+                                continue
+                        return web.json_response(
+                            {
+                                "error": {
+                                    "message": "WebVPN 会话已失效且自动续期未完成，请稍后重试或点击「手动粘贴 Cookie」。",
+                                    "type": "webvpn_auth_error",
+                                    "code": 401,
+                                }
+                            },
+                            status=401,
+                        )
 
                     self._log(f"{request.method} {path_qs} -> {upstream.status}")
                     resp_headers = {
@@ -440,10 +553,23 @@ class ProxyServer:
                     )
                     await resp.prepare(request)
 
+                    captured = bytearray()
                     async for chunk in upstream.content.iter_any():
+                        if len(captured) < 262144:
+                            captured.extend(chunk)
+                        else:
+                            captured = bytearray((bytes(captured) + chunk)[-32768:])
                         await resp.write(chunk)
 
                     await resp.write_eof()
+
+                    if upstream.status == 200 and path_only in ("/v1/chat/completions", "/v1/responses"):
+                        elapsed_ms = int((time.monotonic() - t0) * 1000)
+                        ct = (upstream.headers.get("Content-Type") or "").lower()
+                        if "event-stream" in ct:
+                            self._record_usage_sse(bytes(captured), req_model, elapsed_ms, upstream.status, path_only)
+                        else:
+                            self._record_usage_json(bytes(captured), req_model, elapsed_ms, upstream.status, path_only)
                     return resp
             except (ConnectionResetError, BrokenPipeError, asyncio.CancelledError):
                 return web.Response(status=499)
@@ -451,15 +577,15 @@ class ProxyServer:
                 if attempt == 0:
                     await asyncio.sleep(0.2)
                     continue
-                return web.json_response({"error": str(e)}, status=502)
+                return web.json_response({"error": str(e or type(e).__name__)}, status=502)
             except Exception as e:
-                return web.json_response({"error": str(e)}, status=502)
+                return web.json_response({"error": str(e or type(e).__name__)}, status=502)
 
     async def start(self, host: str = "127.0.0.1", port: int = 8787) -> None:
         ssl_ctx = ssl.create_default_context(cafile=certifi.where())
         connector = TCPConnector(
             limit=20,
-            keepalive_timeout=8,
+            force_close=True,
             ssl=ssl_ctx,
             resolver=DirectWebVPNResolver(self.webvpn_ip),
         )

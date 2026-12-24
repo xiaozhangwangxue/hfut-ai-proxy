@@ -61,6 +61,7 @@ class HFUTProxyApp:
         self.data_dir = get_data_dir()
         self.config_file = self.data_dir / "config.json"
         self.cookie_file = self.data_dir / ".cookie"
+        self.stats_file = self.data_dir / "usage_stats.json"
         self.tutorial_html = get_resource_path("tutorial.html")
 
         self.config = self._load_config()
@@ -253,10 +254,11 @@ class HFUTProxyApp:
         ttk.Button(btns, text="手动粘贴 Cookie", command=self.on_manual_cookie_click).pack(
             side=tk.LEFT, padx=(0, 6)
         )
-        ttk.Button(btns, text="打开使用教程", command=self.open_tutorial).pack(side=tk.LEFT)
+        ttk.Button(btns, text="Token 统计", command=self.open_stats).pack(side=tk.LEFT, padx=(0, 6))
+        ttk.Button(btns, text="使用教程", command=self.open_tutorial).pack(side=tk.LEFT)
 
         # 当前状态与 Base URL 一键复制
-        status_box = ttk.LabelFrame(main, text="当前服务状态", padding=10)
+        status_box = ttk.LabelFrame(main, text="当前服务状态与今日 Token 统计", padding=10)
         status_box.pack(fill=tk.X, pady=(0, 10))
 
         ui_font = "PingFang SC" if sys.platform == "darwin" else ("Microsoft YaHei UI" if sys.platform == "win32" else "Sans")
@@ -264,6 +266,11 @@ class HFUTProxyApp:
         self.var_status = tk.StringVar(value="正在启动本地代理服务...")
         ttk.Label(status_box, textvariable=self.var_status, foreground="#0f766e", font=(ui_font, 11, "bold")).pack(
             anchor=tk.W
+        )
+
+        self.var_stats = tk.StringVar(value="今日统计：0 次请求 · 输入 0 · 输出 0 · 合计 0 Tokens")
+        ttk.Label(status_box, textvariable=self.var_stats, foreground="#2563eb", font=(ui_font, 9)).pack(
+            anchor=tk.W, pady=(4, 0)
         )
 
         url_row = ttk.Frame(status_box)
@@ -371,8 +378,30 @@ class HFUTProxyApp:
             self._refresh_status_label()
             return cookie_val
         except Exception as e:
-            self.log(f"自动续期 Cookie 失败: {e}")
+            err_text = str(e).strip() or type(e).__name__
+            self.log(f"自动续期 Cookie 失败: {err_text}")
             return None
+
+    def _on_stats_updated(self, summary: dict) -> None:
+        s = summary.get("summary") or summary.get("today") or {}
+        reqs = int(s.get("requests") or 0)
+        pt = int(s.get("prompt_tokens") or 0)
+        ct = int(s.get("completion_tokens") or 0)
+        tt = int(s.get("total_tokens") or 0)
+        cny = float(s.get("saved_cny") or 0.0)
+
+        def _fmt(n: int) -> str:
+            if n >= 1_000_000:
+                return f"{n / 1_000_000:.2f}M"
+            if n >= 1_000:
+                return f"{n / 1_000:.1f}K"
+            return str(n)
+
+        text = f"今日统计：{reqs} 次请求 · 输入 {_fmt(pt)} · 输出 {_fmt(ct)} · 合计 {_fmt(tt)} Tokens · 约省 ¥{cny:.2f}"
+        try:
+            self.root.after(0, lambda: self.var_stats.set(text))
+        except Exception:
+            pass
 
     async def _boot_server(self) -> None:
         webvpn_ip = await asyncio.to_thread(resolve_webvpn_ip)
@@ -383,7 +412,11 @@ class HFUTProxyApp:
             tutorial_html_path=self.tutorial_html,
             log_cb=self.log,
             webvpn_ip=webvpn_ip,
+            stats_file=self.stats_file,
+            on_stats_updated=self._on_stats_updated,
         )
+        if self._server.tracker:
+            self._on_stats_updated(self._server.tracker.summary("today"))
         host = "0.0.0.0" if self.config.get("allow_lan") else "127.0.0.1"
         port = int(self.config.get("port", DEFAULT_PORT))
         try:
@@ -494,10 +527,19 @@ class HFUTProxyApp:
         url = f"http://127.0.0.1:{port}/tutorial"
         try:
             webbrowser.open(url)
-            self.log(f"已在浏览器打开使用教程: {url}")
+            self.log(f"已在浏览器打开控制台与使用教程: {url}")
         except Exception:
             if self.tutorial_html.exists():
                 webbrowser.open(self.tutorial_html.as_uri())
+
+    def open_stats(self) -> None:
+        port = self._current_port()
+        url = f"http://127.0.0.1:{port}/stats#stats"
+        try:
+            webbrowser.open(url)
+            self.log(f"已在浏览器打开 Token 统计看板: {url}")
+        except Exception:
+            self.open_tutorial()
 
     def copy_base_url(self) -> None:
         port = self._current_port()

@@ -62,8 +62,8 @@ app = BUNDLE(
     info_plist={
         "CFBundleDisplayName": "合工大 AI 代理助手",
         "CFBundleName": "HFUT-AI-Proxy",
-        "CFBundleShortVersionString": "1.3.2",
-        "CFBundleVersion": "1.3.2",
+        "CFBundleShortVersionString": "1.3.3",
+        "CFBundleVersion": "1.3.3",
         "NSHighResolutionCapable": True,
     },
 )

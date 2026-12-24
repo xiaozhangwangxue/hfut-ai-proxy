@@ -389,7 +389,7 @@ async def _fetch_webvpn_cookie_async(
 ) -> str:
     webvpn_ip = await asyncio.to_thread(resolve_webvpn_ip)
     ssl_ctx = ssl.create_default_context(cafile=certifi.where())
-    connector = aiohttp.TCPConnector(ssl=ssl_ctx, resolver=DirectWebVPNResolver(webvpn_ip))
+    connector = aiohttp.TCPConnector(ssl=ssl_ctx, force_close=True, resolver=DirectWebVPNResolver(webvpn_ip))
     timeout = aiohttp.ClientTimeout(total=35, connect=10)
     ua_headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
@@ -397,70 +397,79 @@ async def _fetch_webvpn_cookie_async(
 
     async with aiohttp.ClientSession(connector=connector, timeout=timeout, headers=ua_headers) as session:
         # Step 0: 初始化 WebVPN 会话
-        async with session.get(SERVICE_URL, allow_redirects=False):
-            pass
+        try:
+            async with session.get(SERVICE_URL, allow_redirects=False):
+                pass
+        except (asyncio.TimeoutError, aiohttp.ClientError) as e:
+            raise RuntimeError(f"连接 WebVPN 网关失败: {e or type(e).__name__}")
 
         for attempt in range(1, max_attempts + 1):
             log(f"正在连接合工大统一身份认证 (第 {attempt} 次尝试)...")
             loc = ""
-            async with session.get(CAS_DIRECT_LOGIN, allow_redirects=False) as r1:
-                if r1.status in (301, 302, 303) and "ticket=" in (r1.headers.get("Location") or ""):
-                    loc = r1.headers["Location"]
-                else:
-                    html = await r1.text()
-                    m_exec = re.search(r'name=["\']execution["\'][^>]*value=["\']([^"\']+)["\']', html, re.I)
-                    if not m_exec:
-                        m_exec = re.search(r'value=["\']([^"\']+)["\'][^>]*name=["\']execution["\']', html, re.I)
-                    if not m_exec:
-                        raise RuntimeError("未能获取 CAS 登录参数 execution，请稍后重试。")
-                    execution = m_exec.group(1)
-                    sess_cookie = "; ".join(f"{k}={v.value}" for k, v in r1.cookies.items() if k == "SESSION")
+            try:
+                async with session.get(CAS_DIRECT_LOGIN, allow_redirects=False) as r1:
+                    if r1.status in (301, 302, 303) and "ticket=" in (r1.headers.get("Location") or ""):
+                        loc = r1.headers["Location"]
+                    else:
+                        html = await r1.text()
+                        m_exec = re.search(r'name=["\']execution["\'][^>]*value=["\']([^"\']+)["\']', html, re.I)
+                        if not m_exec:
+                            m_exec = re.search(r'value=["\']([^"\']+)["\'][^>]*name=["\']execution["\']', html, re.I)
+                        if not m_exec:
+                            raise RuntimeError("未能获取 CAS 登录参数 execution，请稍后重试。")
+                        execution = m_exec.group(1)
+                        sess_cookie = "; ".join(f"{k}={v.value}" for k, v in r1.cookies.items() if k == "SESSION")
 
-            if not loc:
-                async with session.get(CAS_DIRECT_INIT, allow_redirects=False) as r2:
-                    init_json = await r2.json(content_type=None)
-                    need_captcha = bool(init_json.get("vercode", False))
-                    jsess_cookie = r2.cookies.get("JSESSIONID")
-                    flav_cookie = r2.cookies.get("LOGIN_FLAVORING")
-                    if not jsess_cookie or not flav_cookie:
-                        raise RuntimeError("未获取到 CAS 会话密钥 (JSESSIONID / LOGIN_FLAVORING)。")
-                    jsess = f"JSESSIONID={jsess_cookie.value}"
-                    flavoring = flav_cookie.value
+                if not loc:
+                    async with session.get(CAS_DIRECT_INIT, allow_redirects=False) as r2:
+                        init_json = await r2.json(content_type=None)
+                        need_captcha = bool(init_json.get("vercode", False))
+                        jsess_cookie = r2.cookies.get("JSESSIONID")
+                        flav_cookie = r2.cookies.get("LOGIN_FLAVORING")
+                        if not jsess_cookie or not flav_cookie:
+                            raise RuntimeError("未获取到 CAS 会话密钥 (JSESSIONID / LOGIN_FLAVORING)。")
+                        jsess = f"JSESSIONID={jsess_cookie.value}"
+                        flavoring = flav_cookie.value
 
-                code = ""
-                if need_captcha:
-                    ts = int(time.time() * 1000)
-                    async with session.get(f"{CAS_DIRECT_VERCODE}?timestamp={ts}", headers={"Cookie": jsess}) as r3:
-                        img_bytes = await r3.read()
-                    code = recognize_captcha(img_bytes).strip()
-                    log(f"第 {attempt} 次识别图形验证码: {code}")
+                    code = ""
+                    if need_captcha:
+                        ts = int(time.time() * 1000)
+                        async with session.get(f"{CAS_DIRECT_VERCODE}?timestamp={ts}", headers={"Cookie": jsess}) as r3:
+                            img_bytes = await r3.read()
+                        code = recognize_captcha(img_bytes).strip()
+                        log(f"第 {attempt} 次识别图形验证码: {code}")
 
-                enc_pwd = aes_ecb_encrypt(password, flavoring)
-                form = {
-                    "username": username.strip(),
-                    "password": enc_pwd,
-                    "execution": execution,
-                    "_eventId": "submit",
-                    "capcha": code,
-                }
-                cookie_hdr = "; ".join(p for p in (sess_cookie, jsess, f"LOGIN_FLAVORING={flavoring}") if p)
-                async with session.post(
-                    CAS_DIRECT_LOGIN,
-                    data=form,
-                    headers={"Cookie": cookie_hdr},
-                    allow_redirects=False,
-                ) as r4:
-                    loc = r4.headers.get("Location", "")
-                    if r4.status in (401, 200) and "ticket=" not in loc:
-                        resp_text = await r4.text()
-                        if "密码" in resp_text or "账号" in resp_text or "锁定" in resp_text:
-                            if "验证码" not in resp_text:
-                                raise RuntimeError("学号或密码错误（或账号被锁定），请核对后重试。")
-                    if "ticket=" not in loc:
-                        if attempt == max_attempts:
-                            raise RuntimeError("多次识别验证码登录未成功，请确认学号密码或点击「手动粘贴 Cookie」。")
-                        log(f"第 {attempt} 次验证码未通过，准备重试...")
-                        continue
+                    enc_pwd = aes_ecb_encrypt(password, flavoring)
+                    form = {
+                        "username": username.strip(),
+                        "password": enc_pwd,
+                        "execution": execution,
+                        "_eventId": "submit",
+                        "capcha": code,
+                    }
+                    cookie_hdr = "; ".join(p for p in (sess_cookie, jsess, f"LOGIN_FLAVORING={flavoring}") if p)
+                    async with session.post(
+                        CAS_DIRECT_LOGIN,
+                        data=form,
+                        headers={"Cookie": cookie_hdr},
+                        allow_redirects=False,
+                    ) as r4:
+                        loc = r4.headers.get("Location", "")
+                        if r4.status in (401, 200) and "ticket=" not in loc:
+                            resp_text = await r4.text()
+                            if "密码" in resp_text or "账号" in resp_text or "锁定" in resp_text:
+                                if "验证码" not in resp_text:
+                                    raise RuntimeError("学号或密码错误（或账号被锁定），请核对后重试。")
+                        if "ticket=" not in loc:
+                            if attempt == max_attempts:
+                                raise RuntimeError("多次识别验证码登录未成功，请确认学号密码或点击「手动粘贴 Cookie」。")
+                            log(f"第 {attempt} 次验证码未通过，准备重试...")
+                            continue
+            except (asyncio.TimeoutError, aiohttp.ClientError) as e:
+                if attempt == max_attempts:
+                    raise RuntimeError(f"连接统一身份认证超时/异常: {e or type(e).__name__}")
+                log(f"第 {attempt} 次连接 CAS 超时（{e or type(e).__name__}），正在重试...")
+                continue
 
             # 用 CAS 票据向 WebVPN 换取已认证会话（限时 12s，避免学校认证后台故障时死等 150s）
             log("CAS 认证通过，正在向 WebVPN 换取会话...")
@@ -471,8 +480,11 @@ async def _fetch_webvpn_cookie_async(
                     timeout=aiohttp.ClientTimeout(total=12, connect=8),
                 ) as r5:
                     r5_url = str(r5.url)
+                    r5_html = await r5.text()
                     if "/wengine-vpn/failed" in r5_url:
                         raise RuntimeError("学校 WebVPN 网关连接 CAS 后端失败（wengine-vpn/failed），请稍后再试或使用「手动粘贴 Cookie」。")
+                    if 'id="cas-login"' in r5_html and "合肥工业大学WEBVPN系统" in r5_html:
+                        raise RuntimeError("学校 WebVPN 换票未激活会话（疑似校方认证网关波动），请稍后再试或使用「手动粘贴 Cookie」。")
             except (asyncio.TimeoutError, aiohttp.ClientError):
                 raise RuntimeError("学校 WebVPN 换票响应超时（疑似校方认证网关波动或深夜维护），请稍后再试或使用「手动粘贴 Cookie」。")
 
@@ -481,15 +493,18 @@ async def _fetch_webvpn_cookie_async(
                 raise RuntimeError(f"换票后未找到 WebVPN Cookie: {COOKIE_NAME}")
 
             cookie_header = f"{COOKIE_NAME}={ck.value}"
-            # 验证该 Cookie 确实能穿透 WebVPN 到校内 AI 平台（不被 302 踢回 /login）
-            async with session.get(
-                AI_VERIFY_URL,
-                headers={"Cookie": cookie_header},
-                allow_redirects=False,
-                timeout=aiohttp.ClientTimeout(total=10),
-            ) as r_check:
-                if 300 <= r_check.status < 400 and "/login" in (r_check.headers.get("Location") or ""):
-                    raise RuntimeError("学校 WebVPN 换票未激活会话（疑似校方认证网关异常，CAS 票据未被 WebVPN 接受），请稍后再试或使用「手动粘贴 Cookie」。")
+            # 验证该 Cookie 确实能穿透 WebVPN 到校内 AI 平台（不被 302 踢回 /login）；若上游仅因延迟超时则放行
+            try:
+                async with session.get(
+                    AI_VERIFY_URL,
+                    headers={"Cookie": cookie_header},
+                    allow_redirects=False,
+                    timeout=aiohttp.ClientTimeout(total=15),
+                ) as r_check:
+                    if 300 <= r_check.status < 400 and "/login" in (r_check.headers.get("Location") or ""):
+                        raise RuntimeError("学校 WebVPN 换票未激活会话（CAS 票据未被 WebVPN 接受），请稍后再试或使用「手动粘贴 Cookie」。")
+            except (asyncio.TimeoutError, aiohttp.ClientError) as e:
+                log(f"换票后健康探活响应较慢（{e or type(e).__name__}），直接保留新 Cookie。")
 
             return cookie_header
 
