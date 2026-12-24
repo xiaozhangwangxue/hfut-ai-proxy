@@ -47,6 +47,53 @@ class TestCore(unittest.TestCase):
             tracker_reloaded.reset()
             self.assertEqual(tracker_reloaded.summary("all")["summary"]["requests"], 0)
 
+    def test_429_retry_backoff_in_proxy(self):
+        import asyncio
+        from aiohttp import web
+
+        calls = 0
+
+        async def run_test():
+            nonlocal calls
+
+            async def mock_upstream(_request):
+                nonlocal calls
+                calls += 1
+                if calls == 1:
+                    return web.json_response({"error": "rate_limit"}, status=429, headers={"Retry-After": "0.1"})
+                return web.json_response(
+                    {
+                        "id": "chatcmpl-ok",
+                        "model": "DeepSeek-V4.1-Flash",
+                        "choices": [{"index": 0, "message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}],
+                        "usage": {"prompt_tokens": 5, "completion_tokens": 2, "total_tokens": 7},
+                    }
+                )
+
+            upstream_app = web.Application()
+            upstream_app.router.add_post("/v1/chat/completions", mock_upstream)
+            runner = web.AppRunner(upstream_app)
+            await runner.setup()
+            site = web.TCPSite(runner, "127.0.0.1", 29880)
+            await site.start()
+
+            srv = proxy_core.ProxyServer(get_cookie=lambda: "ck=1")
+            await srv.start("127.0.0.1", 29881)
+            try:
+                status, _, raw = await srv._fetch_non_streaming(
+                    "http://127.0.0.1:29880/v1/chat/completions",
+                    {"Content-Type": "application/json"},
+                    b'{"model":"DeepSeek-V4.1-Flash","messages":[{"role":"user","content":"hi"}]}',
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(calls, 2)
+                self.assertIn(b"chatcmpl-ok", raw)
+            finally:
+                await srv.stop()
+                await runner.cleanup()
+
+        asyncio.run(run_test())
+
     def test_secret_roundtrip(self):
         plain = "sample_secret_!@#"
         token = auth_helper.protect_secret(plain)

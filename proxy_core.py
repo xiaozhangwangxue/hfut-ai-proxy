@@ -234,6 +234,7 @@ class ProxyServer:
         self.on_stats_updated = on_stats_updated
         self.tracker = UsageTracker(stats_file) if stats_file else None
         self._refresh_lock = asyncio.Lock()
+        self._inference_sem = asyncio.Semaphore(2)
         self._last_refresh_fail_ts = 0.0
         self._runner: Optional[web.AppRunner] = None
         self._site: Optional[web.TCPSite] = None
@@ -325,43 +326,53 @@ class ProxyServer:
         assert self._session is not None
         last_err = None
         req_headers = dict(headers)
-        for attempt in range(2):
-            try:
-                async with self._session.post(
-                    target_url, headers=req_headers, data=payload_bytes, allow_redirects=False
-                ) as upstream:
-                    raw = await upstream.read()
-                    if (
-                        300 <= upstream.status < 400
-                        and "/login" in (upstream.headers.get("Location") or "")
-                    ):
-                        if attempt == 0:
-                            new_cookie = await self._try_refresh_cookie(req_headers.get("Cookie", ""))
-                            if new_cookie:
-                                req_headers["Cookie"] = new_cookie
-                                continue
-                        err_json = json.dumps(
-                            {
-                                "error": {
-                                    "message": "WebVPN 会话已失效且自动续期未完成，请稍后重试或点击「手动粘贴 Cookie」。",
-                                    "type": "webvpn_auth_error",
-                                    "code": 401,
-                                }
-                            },
-                            ensure_ascii=False,
-                        ).encode("utf-8")
-                        return 401, {"Content-Type": "application/json"}, err_json
+        async with self._inference_sem:
+            for attempt in range(4):
+                try:
+                    async with self._session.post(
+                        target_url, headers=req_headers, data=payload_bytes, allow_redirects=False
+                    ) as upstream:
+                        raw = await upstream.read()
+                        if (
+                            300 <= upstream.status < 400
+                            and "/login" in (upstream.headers.get("Location") or "")
+                        ):
+                            if attempt == 0:
+                                new_cookie = await self._try_refresh_cookie(req_headers.get("Cookie", ""))
+                                if new_cookie:
+                                    req_headers["Cookie"] = new_cookie
+                                    continue
+                            err_json = json.dumps(
+                                {
+                                    "error": {
+                                        "message": "WebVPN 会话已失效且自动续期未完成，请稍后重试或点击「手动粘贴 Cookie」。",
+                                        "type": "webvpn_auth_error",
+                                        "code": 401,
+                                    }
+                                },
+                                ensure_ascii=False,
+                            ).encode("utf-8")
+                            return 401, {"Content-Type": "application/json"}, err_json
 
-                    resp_headers = {
-                        k: v
-                        for k, v in upstream.headers.items()
-                        if k.lower() not in HOP_BY_HOP and k.lower() != "set-cookie"
-                    }
-                    return upstream.status, resp_headers, raw
-            except (ClientError, asyncio.TimeoutError) as e:
-                last_err = e
-                if attempt == 0:
-                    await asyncio.sleep(0.2)
+                        if upstream.status == 429 and attempt < 3:
+                            retry_after = float(upstream.headers.get("Retry-After") or "1")
+                            delay = min(5.0, max(0.5, retry_after)) + (0.25 * attempt)
+                            self._log(f"学校 AIO 网关限流 (429)，{delay:.1f}s 后自动重试...")
+                            await asyncio.sleep(delay)
+                            continue
+
+                        resp_headers = {
+                            k: v
+                            for k, v in upstream.headers.items()
+                            if k.lower() not in HOP_BY_HOP and k.lower() != "set-cookie"
+                        }
+                        return upstream.status, resp_headers, raw
+                except (ClientError, asyncio.TimeoutError) as e:
+                    last_err = e
+                    if attempt < 2:
+                        await asyncio.sleep(0.3)
+                        continue
+                    raise
         raise last_err
 
     async def _handle_chat_stream_bridge(
