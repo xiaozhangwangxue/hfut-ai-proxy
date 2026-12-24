@@ -49,13 +49,6 @@ jobs:
           choco install innosetup -y
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
 
-      - name: Generate SHA256SUMS
-        run: |
-          $h1 = (Get-FileHash .\dist_installer\HFUT-AI-Proxy-Setup.exe -Algorithm SHA256).Hash.ToLower()
-          $h2 = (Get-FileHash .\HFUT-AI-Proxy-Windows-Portable.zip -Algorithm SHA256).Hash.ToLower()
-          "$h1  HFUT-AI-Proxy-Setup.exe`n$h2  HFUT-AI-Proxy-Windows-Portable.zip" | Out-File -Encoding ascii SHA256SUMS.txt
-          Get-Content SHA256SUMS.txt
-
       - name: Upload Windows Artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -63,19 +56,86 @@ jobs:
           path: |
             dist_installer/HFUT-AI-Proxy-Setup.exe
             HFUT-AI-Proxy-Windows-Portable.zip
-            SHA256SUMS.txt
 
-      - name: Publish GitHub Release on Tag
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Python 3.12 + Tk & Packaging Tools
         run: |
-          gh release create "${{ github.ref_name }}" `
-            .\dist_installer\HFUT-AI-Proxy-Setup.exe `
-            .\HFUT-AI-Proxy-Windows-Portable.zip `
-            .\SHA256SUMS.txt `
-            --title "HFUT AI Proxy ${{ github.ref_name }}" `
-            --notes "极简瘦身版：纯 HTTP AES-ECB 认证 + 单模型 ONNX 验证码识别（零 Playwright、零浏览器依赖）。"
+          sudo apt-get update
+          sudo apt-get install -y python3-tk python3-venv python3-pip dpkg-dev binutils
+
+      - name: Create venv & Install Dependencies
+        run: |
+          python3 -m venv .venv-linux
+          .venv-linux/bin/pip install --upgrade pip
+          .venv-linux/bin/pip install -r requirements.txt
+
+      - name: Run unit tests
+        run: |
+          .venv-linux/bin/python -m unittest discover -s tests -v
+
+      - name: Build with PyInstaller
+        run: |
+          .venv-linux/bin/pyinstaller --noconfirm build_linux.spec
+
+      - name: Smoke test compiled Linux binary (GUI & CLI)
+        run: |
+          ./dist/HFUT-AI-Proxy/HFUT-AI-Proxy --smoke-test
+          if [ -f smoke_err.txt ]; then cat smoke_err.txt; exit 1; fi
+          test -f smoke_ok.txt && rm -f smoke_ok.txt
+          ./dist/HFUT-AI-Proxy/HFUT-AI-Proxy --help
+          ./dist/HFUT-AI-Proxy/HFUT-AI-Proxy status
+
+      - name: Package Linux tar.gz
+        run: |
+          mkdir -p linux_pkg
+          cp -a dist/HFUT-AI-Proxy linux_pkg/
+          cp linux/install.sh linux/uninstall.sh linux_pkg/
+          chmod +x linux_pkg/install.sh linux_pkg/uninstall.sh
+          tar -C linux_pkg -czf HFUT-AI-Proxy-Linux-x86_64.tar.gz .
+
+      - name: Package Debian/Ubuntu .deb
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          if ! echo "$VER" | grep -qE '^[0-9]+\.[0-9]+'; then VER="1.3.2"; fi
+          mkdir -p deb_pkg/DEBIAN deb_pkg/opt/hfut-ai-proxy deb_pkg/usr/local/bin \
+                   deb_pkg/usr/share/applications deb_pkg/usr/share/icons/hicolor/256x256/apps
+          cp -a dist/HFUT-AI-Proxy/* deb_pkg/opt/hfut-ai-proxy/
+          ln -s /opt/hfut-ai-proxy/HFUT-AI-Proxy deb_pkg/usr/local/bin/hfut-ai-proxy
+          cp assets/app.png deb_pkg/usr/share/icons/hicolor/256x256/apps/hfut-ai-proxy.png
+          cat > deb_pkg/usr/share/applications/hfut-ai-proxy.desktop <<EOF
+          [Desktop Entry]
+          Type=Application
+          Name=合工大校内 AI 代理助手
+          GenericName=HFUT AI Proxy
+          Comment=HFUT Campus AI WebVPN Local OpenAI-Compatible Proxy
+          Exec=/usr/local/bin/hfut-ai-proxy
+          Icon=hfut-ai-proxy
+          Terminal=false
+          Categories=Network;Utility;Development;
+          EOF
+          cat > deb_pkg/DEBIAN/control <<EOF
+          Package: hfut-ai-proxy
+          Version: ${VER}
+          Section: net
+          Priority: optional
+          Architecture: amd64
+          Maintainer: HFUT-AI-Proxy Contributors
+          Description: Local OpenAI-compatible proxy for HFUT campus AI platform via WebVPN
+          EOF
+          dpkg-deb --build deb_pkg HFUT-AI-Proxy-linux-amd64.deb
+          ls -lh HFUT-AI-Proxy-Linux-x86_64.tar.gz HFUT-AI-Proxy-linux-amd64.deb
+
+      - name: Upload Linux Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: hfut-ai-proxy-linux
+          path: |
+            HFUT-AI-Proxy-Linux-x86_64.tar.gz
+            HFUT-AI-Proxy-linux-amd64.deb
 
   build-macos:
     if: github.event_name == 'workflow_dispatch'
@@ -101,3 +161,34 @@ jobs:
         with:
           name: hfut-ai-proxy-macos
           path: HFUT-AI-Proxy-macOS-arm64.dmg
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Generate SHA256SUMS & Publish Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p release_files
+          cp artifacts/hfut-ai-proxy-windows/HFUT-AI-Proxy-Setup.exe release_files/
+          cp artifacts/hfut-ai-proxy-windows/HFUT-AI-Proxy-Windows-Portable.zip release_files/
+          cp artifacts/hfut-ai-proxy-linux/HFUT-AI-Proxy-Linux-x86_64.tar.gz release_files/
+          cp artifacts/hfut-ai-proxy-linux/HFUT-AI-Proxy-linux-amd64.deb release_files/
+          cd release_files
+          sha256sum HFUT-AI-Proxy-Setup.exe HFUT-AI-Proxy-Windows-Portable.zip HFUT-AI-Proxy-Linux-x86_64.tar.gz HFUT-AI-Proxy-linux-amd64.deb > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release create "${{ github.ref_name }}" \
+            HFUT-AI-Proxy-Setup.exe \
+            HFUT-AI-Proxy-Windows-Portable.zip \
+            HFUT-AI-Proxy-Linux-x86_64.tar.gz \
+            HFUT-AI-Proxy-linux-amd64.deb \
+            SHA256SUMS.txt \
+            --repo "${{ github.repository }}" \
+            --title "HFUT AI Proxy ${{ github.ref_name }}" \
+            --notes "全平台轻量化版本（Windows / macOS / Linux x86_64），纯 HTTP CAS 认证 + 单模型 ONNX 验证码识别，全安装包均在 100 MB 以内。"

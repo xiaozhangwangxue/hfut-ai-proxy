@@ -150,11 +150,13 @@ class HFUTProxyApp:
                 style.theme_use("vista")
             elif sys.platform == "darwin":
                 style.theme_use("aqua")
+            elif sys.platform.startswith("linux"):
+                style.theme_use("clam")
         except Exception:
             pass
 
-        ui_font = "PingFang SC" if sys.platform == "darwin" else "Microsoft YaHei UI"
-        mono_font = "Menlo" if sys.platform == "darwin" else "Consolas"
+        ui_font = "PingFang SC" if sys.platform == "darwin" else ("Microsoft YaHei UI" if sys.platform == "win32" else "Sans")
+        mono_font = "Menlo" if sys.platform == "darwin" else ("Consolas" if sys.platform == "win32" else "Monospace")
 
         main = ttk.Frame(self.root, padding=18)
         main.pack(fill=tk.BOTH, expand=True)
@@ -257,8 +259,8 @@ class HFUTProxyApp:
         status_box = ttk.LabelFrame(main, text="当前服务状态", padding=10)
         status_box.pack(fill=tk.X, pady=(0, 10))
 
-        ui_font = "PingFang SC" if sys.platform == "darwin" else "Microsoft YaHei UI"
-        mono_font = "Menlo" if sys.platform == "darwin" else "Consolas"
+        ui_font = "PingFang SC" if sys.platform == "darwin" else ("Microsoft YaHei UI" if sys.platform == "win32" else "Sans")
+        mono_font = "Menlo" if sys.platform == "darwin" else ("Consolas" if sys.platform == "win32" else "Monospace")
         self.var_status = tk.StringVar(value="正在启动本地代理服务...")
         ttk.Label(status_box, textvariable=self.var_status, foreground="#0f766e", font=(ui_font, 11, "bold")).pack(
             anchor=tk.W

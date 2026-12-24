@@ -188,6 +188,11 @@ def _mac_plist_path() -> Path:
     return Path.home() / "Library" / "LaunchAgents" / f"{MAC_LAUNCH_LABEL}.plist"
 
 
+def _linux_autostart_path() -> Path:
+    cfg = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+    return cfg / "autostart" / "hfut-ai-proxy.desktop"
+
+
 def set_autostart(enabled: bool) -> None:
     if sys.platform == "win32":
         import winreg
@@ -225,6 +230,29 @@ def set_autostart(enabled: bool) -> None:
         else:
             if plist_path.exists():
                 plist_path.unlink()
+    elif sys.platform.startswith("linux"):
+        desktop_path = _linux_autostart_path()
+        if enabled:
+            desktop_path.parent.mkdir(parents=True, exist_ok=True)
+            if getattr(sys, "frozen", False):
+                exec_cmd = f'"{sys.executable}" --minimized'
+            else:
+                app_py = Path(__file__).resolve().parent / "app.py"
+                exec_cmd = f'"{sys.executable}" "{app_py}" --minimized'
+            desktop_content = (
+                "[Desktop Entry]\n"
+                "Type=Application\n"
+                "Name=HFUT AI Proxy\n"
+                "Comment=HFUT Campus AI WebVPN Local Proxy\n"
+                f"Exec={exec_cmd}\n"
+                "Icon=hfut-ai-proxy\n"
+                "Terminal=false\n"
+                "X-GNOME-Autostart-enabled=true\n"
+            )
+            desktop_path.write_text(desktop_content, encoding="utf-8")
+        else:
+            if desktop_path.exists():
+                desktop_path.unlink()
 
 
 def is_autostart_enabled() -> bool:
@@ -240,6 +268,8 @@ def is_autostart_enabled() -> bool:
             return False
     if sys.platform == "darwin":
         return _mac_plist_path().exists()
+    if sys.platform.startswith("linux"):
+        return _linux_autostart_path().exists()
     return False
 
 

@@ -8,8 +8,8 @@
     <a href="https://github.com/xiaozhangwangxue/hfut-ai-proxy/issues">Issues</a>
   </p>
   <p>
-    <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20%7C%20macOS%20Apple%20Silicon-2563EB?style=flat-square" alt="Windows and macOS" />
-    <img src="https://img.shields.io/badge/Python-3.12%2B-0EA5E9?style=flat-square" alt="Python 3.12+" />
+    <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-2563EB?style=flat-square" alt="Windows, macOS and Linux" />
+    <img src="https://img.shields.io/badge/Python-3.11%2B-0EA5E9?style=flat-square" alt="Python 3.11+" />
     <img src="https://img.shields.io/badge/License-MIT-10B981?style=flat-square" alt="MIT License" />
   </p>
 </div>
@@ -40,6 +40,8 @@ Download the latest release from [**GitHub Releases**](https://github.com/xiaozh
 | **Windows Installer (Recommended)** | `HFUT-AI-Proxy-Setup.exe` | Windows 10/11 PCs | Installs to `%LOCALAPPDATA%\HFUT-AI-Proxy` without admin privileges; includes desktop shortcut &amp; uninstaller |
 | **Windows Portable ZIP** | `HFUT-AI-Proxy-Windows-Portable.zip` | Windows Portable / USB | Extract and double-click `HFUT-AI-Proxy.exe` |
 | **macOS DMG** | `HFUT-AI-Proxy-macOS-arm64.dmg` | macOS (Apple Silicon) | Drag `HFUT-AI-Proxy.app` into Applications (run `xattr -cr /Applications/HFUT-AI-Proxy.app` if Gatekeeper prompts for ad-hoc signature) |
+| **Linux DEB Package** | `HFUT-AI-Proxy-linux-amd64.deb` | Ubuntu / Debian (x86_64) | `sudo dpkg -i HFUT-AI-Proxy-linux-amd64.deb`; supports both GUI and headless `hfut-ai-proxy serve` |
+| **Linux Portable Tarball** | `HFUT-AI-Proxy-Linux-x86_64.tar.gz` | Any Linux (x86_64) | Extract and run `./install.sh` (rootless install to `~/.local` + `systemd --user` unit) |
 | **Checksums** | `SHA256SUMS.txt` | Integrity verification | SHA-256 hashes for all artifacts |
 
 ---
