@@ -9,7 +9,7 @@ Linux 统一入口（同时支持桌面 GUI 与无头服务器 CLI）：
 import os
 import sys
 
-CLI_COMMANDS = {"login", "refresh", "serve", "status", "-h", "--help"}
+CLI_COMMANDS = {"login", "refresh", "serve", "status", "configure-clients", "restore-clients", "-h", "--help"}
 
 
 def main() -> int:

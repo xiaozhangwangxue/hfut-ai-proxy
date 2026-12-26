@@ -10,7 +10,7 @@ datas = [
     ("assets/old_charset.json", "assets"),
 ]
 binaries = []
-hiddenimports = ["PIL._tkinter_finder", "plistlib", "certifi"]
+hiddenimports = ["PIL._tkinter_finder", "plistlib", "certifi", "yaml", "client_configurator"]
 
 for pkg in ("onnxruntime", "certifi"):
     d, b, h = collect_all(pkg)
@@ -62,8 +62,8 @@ app = BUNDLE(
     info_plist={
         "CFBundleDisplayName": "合工大 AI 代理助手",
         "CFBundleName": "HFUT-AI-Proxy",
-        "CFBundleShortVersionString": "1.3.4",
-        "CFBundleVersion": "1.3.4",
+        "CFBundleShortVersionString": "1.3.5",
+        "CFBundleVersion": "1.3.5",
         "NSHighResolutionCapable": True,
     },
 )

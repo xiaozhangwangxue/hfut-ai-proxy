@@ -9,7 +9,7 @@ datas = [
     ("assets/old_charset.json", "assets"),
 ]
 binaries = []
-hiddenimports = ["PIL._tkinter_finder", "certifi"]
+hiddenimports = ["PIL._tkinter_finder", "certifi", "yaml", "client_configurator"]
 
 for pkg in ("onnxruntime", "certifi"):
     d, b, h = collect_all(pkg)

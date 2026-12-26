@@ -128,6 +128,7 @@ async def _serve_async(host: str, port: int, auto_refresh: bool, store: CliStore
         tutorial_html_path=tutorial_path,
         webvpn_ip=webvpn_ip,
         stats_file=store.data_dir / "usage_stats.json",
+        data_dir=store.data_dir,
     )
     await server.start(host=host, port=port)
 
@@ -140,7 +141,7 @@ async def _serve_async(host: str, port: int, auto_refresh: bool, store: CliStore
             now = datetime.datetime.now()
             today = now.date().isoformat()
             last_ts = float(cfg.get("last_refresh_ts") or 0)
-            if (now.hour == 3 and cfg.get("last_refresh_date") != today) or (time.time() - last_ts >= 22 * 3600):
+            if (now.hour == 8 and cfg.get("last_refresh_date") != today) or (time.time() - last_ts >= 22 * 3600):
                 try:
                     await refresh_cb()
                     print("[scheduler] 每日定时刷新 Cookie 成功。", flush=True)
@@ -205,6 +206,16 @@ def main() -> int:
 
     sub.add_parser("status", help="查看本地凭据与 Cookie 状态")
 
+    p_cfg = sub.add_parser("configure-clients", help="一键配置 7 款 AI 客户端（修改前自动备份）")
+    p_cfg.add_argument("--api-key", required=True, help="校园 AI 平台 API Key (sk-...)")
+    p_cfg.add_argument("--base-url", default="", help="接入地址（默认 http://127.0.0.1:8787/v1）")
+    p_cfg.add_argument("--model", default="DeepSeek-V4.1-Flash", help="默认模型名")
+    p_cfg.add_argument("--clients", nargs="*", default=None, help="指定客户端 ID 列表，留空则配置全部 7 款")
+    p_cfg.add_argument("--launch", action="store_true", help="同时尝试唤起 Cherry Studio 深链")
+
+    p_rst = sub.add_parser("restore-clients", help="一键恢复被修改的 AI 客户端原始配置")
+    p_rst.add_argument("--clients", nargs="*", default=None, help="指定要恢复的客户端 ID 列表，留空则恢复所有已备份项")
+
     args = parser.parse_args()
     store = CliStore()
 
@@ -216,6 +227,27 @@ def main() -> int:
         return cmd_serve(args, store)
     if args.command == "status":
         return cmd_status(args, store)
+    if args.command == "configure-clients":
+        from client_configurator import ClientConfigurator
+
+        cfg = store.load_config()
+        port = int(cfg.get("port", DEFAULT_PORT))
+        base = args.base_url.strip() or f"http://127.0.0.1:{port}/v1"
+        res = ClientConfigurator(store.data_dir / "client_backups").configure_clients(
+            api_key=args.api_key,
+            base_url=base,
+            client_ids=args.clients,
+            default_model=args.model,
+            launch_external=args.launch,
+        )
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res.get("ok") else 1
+    if args.command == "restore-clients":
+        from client_configurator import ClientConfigurator
+
+        res = ClientConfigurator(store.data_dir / "client_backups").restore_clients(client_ids=args.clients)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
     return 1
 
 

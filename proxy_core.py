@@ -7,6 +7,7 @@
 """
 
 import asyncio
+import ipaddress
 import json
 import socket
 import ssl
@@ -15,9 +16,10 @@ from pathlib import Path
 from typing import Awaitable, Callable, Optional
 
 import certifi
-from aiohttp import ClientError, ClientSession, ClientTimeout, TCPConnector, web
+from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, TCPConnector, web
 from aiohttp.abc import AbstractResolver
 
+from client_configurator import ClientConfigurator
 from usage_stats import UsageTracker, extract_usage_from_response, extract_usage_from_sse_bytes
 
 WEBVPN_ORIGIN = "https://webvpn.hfut.edu.cn"
@@ -225,6 +227,7 @@ class ProxyServer:
         webvpn_ip: str = WEBVPN_DEFAULT_IP,
         stats_file: Optional[Path] = None,
         on_stats_updated: Optional[Callable[[dict], None]] = None,
+        data_dir: Optional[Path] = None,
     ) -> None:
         self.get_cookie = get_cookie
         self.refresh_cookie_cb = refresh_cookie_cb
@@ -233,6 +236,12 @@ class ProxyServer:
         self.webvpn_ip = webvpn_ip
         self.on_stats_updated = on_stats_updated
         self.tracker = UsageTracker(stats_file) if stats_file else None
+        self.data_dir = (
+            Path(data_dir)
+            if data_dir
+            else (Path(stats_file).parent if stats_file else (Path.home() / ".config" / "HFUT-AI-Proxy"))
+        )
+        self.port = 8787
         self._refresh_lock = asyncio.Lock()
         self._inference_sem = asyncio.Semaphore(2)
         self._last_refresh_fail_ts = 0.0
@@ -479,11 +488,60 @@ class ProxyServer:
                         pass
             return web.json_response({"ok": True})
 
+        if path_only.startswith("/api/clients"):
+            peer = request.transport.get_extra_info("peername") if request.transport else None
+            peer_ip = peer[0] if isinstance(peer, tuple) and peer else "127.0.0.1"
+            try:
+                is_local = ipaddress.ip_address(peer_ip.split("%", 1)[0]).is_loopback
+            except ValueError:
+                is_local = peer_ip == "localhost"
+            if not is_local:
+                return web.json_response({"ok": False, "error": "安全限制：仅允许本机回环访问客户端配置接口。"}, status=403)
+
+            cfg = ClientConfigurator(backup_dir=self.data_dir / "client_backups")
+            if path_only == "/api/clients" and request.method == "GET":
+                data = await asyncio.to_thread(cfg.detect_clients)
+                default_url = f"http://127.0.0.1:{self.port}/v1"
+                data["default_base_url"] = default_url
+                data["endpoint_options"] = [{"label": "本机代理直连 · 推荐", "url": default_url}]
+                return web.json_response(data)
+
+            if path_only == "/api/clients/apply" and request.method == "POST":
+                try:
+                    req_data = await request.json()
+                except Exception:
+                    return web.json_response({"ok": False, "error": "JSON 请求体格式错误。"}, status=400)
+                if not isinstance(req_data, dict):
+                    return web.json_response({"ok": False, "error": "请求体须为 JSON 对象。"}, status=400)
+                try:
+                    res = await asyncio.to_thread(
+                        cfg.configure_clients,
+                        api_key=str(req_data.get("api_key") or ""),
+                        base_url=str(req_data.get("base_url") or f"http://127.0.0.1:{self.port}/v1"),
+                        client_ids=req_data.get("clients") if isinstance(req_data.get("clients"), list) else None,
+                        default_model=str(req_data.get("default_model") or "DeepSeek-V4.1-Flash"),
+                        launch_external=bool(req_data.get("launch_external", True)),
+                    )
+                    return web.json_response(res)
+                except ValueError as exc:
+                    return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
+            if path_only == "/api/clients/restore" and request.method == "POST":
+                try:
+                    req_data = await request.json()
+                except Exception:
+                    req_data = {}
+                cids = req_data.get("clients") if (isinstance(req_data, dict) and isinstance(req_data.get("clients"), list)) else None
+                res = await asyncio.to_thread(cfg.restore_clients, cids)
+                return web.json_response(res)
+
+            return web.json_response({"ok": False, "error": f"未知接口: {path_only}"}, status=404)
+
         if path_only in ("/favicon.png", "/assets/app.png") and self.tutorial_html_path:
             icon_png = self.tutorial_html_path.parent / "assets" / "app.png"
             if icon_png.exists():
                 return web.Response(body=icon_png.read_bytes(), content_type="image/png")
-        if path_only in ("/tutorial", "/help", "/stats", "/") and self.tutorial_html_path and self.tutorial_html_path.exists():
+        if path_only in ("/tutorial", "/help", "/stats", "/clients", "/") and self.tutorial_html_path and self.tutorial_html_path.exists():
             html = self.tutorial_html_path.read_text(encoding="utf-8")
             html = html.replace("__BASE_URL__", f"http://{request.host}/v1")
             return web.Response(text=html, content_type="text/html", charset="utf-8")
@@ -593,6 +651,7 @@ class ProxyServer:
                 return web.json_response({"error": str(e or type(e).__name__)}, status=502)
 
     async def start(self, host: str = "127.0.0.1", port: int = 8787) -> None:
+        self.port = port
         ssl_ctx = ssl.create_default_context(cafile=certifi.where())
         connector = TCPConnector(
             limit=20,
@@ -601,7 +660,7 @@ class ProxyServer:
             resolver=DirectWebVPNResolver(self.webvpn_ip),
         )
         timeout = ClientTimeout(total=None, connect=10, sock_read=180)
-        self._session = ClientSession(connector=connector, timeout=timeout)
+        self._session = ClientSession(connector=connector, timeout=timeout, cookie_jar=DummyCookieJar())
 
         app = web.Application(client_max_size=64 * 1024 * 1024)
         app.router.add_route("*", "/{tail:.*}", self.handle_request)

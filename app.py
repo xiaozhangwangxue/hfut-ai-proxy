@@ -74,6 +74,7 @@ class HFUTProxyApp:
         self._stop_event = threading.Event()
         self._tutorial_opened_this_session = False
         self._last_auto_attempt_ts = 0.0
+        self._session_api_key = ""
 
         if sys.platform == "win32":
             try:
@@ -85,8 +86,8 @@ class HFUTProxyApp:
 
         self.root = tk.Tk()
         self.root.title(APP_TITLE)
-        self.root.geometry("580x640")
-        self.root.minsize(540, 580)
+        self.root.geometry("640x690")
+        self.root.minsize(600, 630)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close_window)
         self._apply_window_icon()
         self._setup_macos_integration()
@@ -144,6 +145,25 @@ class HFUTProxyApp:
                 except Exception:
                     pass
 
+    def _bind_responsive_entry(self, entry: ttk.Entry, readonly_select: bool = False) -> None:
+        """确保跨平台窗口回焦与第一次点击即立刻响应光标和全选快捷键。"""
+
+        def _on_click(_event):
+            if self.root.focus_displayof() is None:
+                self.root.focus_force()
+            entry.focus_set()
+            if readonly_select:
+                self.root.after(10, lambda: entry.selection_range(0, tk.END))
+
+        def _select_all(_event):
+            entry.selection_range(0, tk.END)
+            entry.icursor(tk.END)
+            return "break"
+
+        entry.bind("<Button-1>", _on_click, add="+")
+        entry.bind("<Command-a>", _select_all)
+        entry.bind("<Control-a>", _select_all)
+
     def _build_ui(self) -> None:
         style = ttk.Style()
         try:
@@ -190,7 +210,9 @@ class HFUTProxyApp:
 
         ttk.Label(form, text="学号：").grid(row=0, column=0, sticky=tk.W, pady=4)
         self.var_user = tk.StringVar(value=self.config.get("username", ""))
-        ttk.Entry(form, textvariable=self.var_user, width=32).grid(row=0, column=1, sticky=tk.EW, padx=(8, 0), pady=4)
+        self.entry_user = ttk.Entry(form, textvariable=self.var_user, width=32)
+        self.entry_user.grid(row=0, column=1, sticky=tk.EW, padx=(8, 0), pady=4)
+        self._bind_responsive_entry(self.entry_user)
 
         ttk.Label(form, text="密码：").grid(row=1, column=0, sticky=tk.W, pady=4)
         saved_pwd = unprotect_secret(self.config.get("password_enc", ""))
@@ -198,6 +220,7 @@ class HFUTProxyApp:
         self.entry_pass = ttk.Entry(form, textvariable=self.var_pass, show="*", width=32)
         self.entry_pass.grid(row=1, column=1, sticky=tk.EW, padx=(8, 0), pady=4)
         self.entry_pass.bind("<Return>", lambda _e: self.on_login_click())
+        self._bind_responsive_entry(self.entry_pass)
 
         self.var_show_pwd = tk.BooleanVar(value=False)
         ttk.Checkbutton(
@@ -231,7 +254,7 @@ class HFUTProxyApp:
         self.var_daily = tk.BooleanVar(value=bool(self.config.get("auto_refresh", True)))
         ttk.Checkbutton(
             chk_row,
-            text="每天凌晨 03:00 自动刷新登录态",
+            text="每天早上 08:00 自动刷新登录态",
             variable=self.var_daily,
             command=self._save_options_only,
         ).pack(side=tk.LEFT, padx=(0, 16))
@@ -244,18 +267,28 @@ class HFUTProxyApp:
             command=self._on_autostart_toggle,
         ).pack(side=tk.LEFT)
 
-        # 操作按钮区
-        btns = ttk.Frame(main)
-        btns.pack(fill=tk.X, pady=(0, 10))
+        # 操作按钮区（分两行防止窄窗体挤压隐藏按钮）
+        btns_row1 = ttk.Frame(main)
+        btns_row1.pack(fill=tk.X, pady=(0, 6))
 
-        self.btn_login = ttk.Button(btns, text="登录并启动代理（自动弹出教程）", command=self.on_login_click)
+        self.btn_login = ttk.Button(btns_row1, text="登录并启动代理（自动弹出教程）", command=self.on_login_click)
         self.btn_login.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
 
-        ttk.Button(btns, text="手动粘贴 Cookie", command=self.on_manual_cookie_click).pack(
-            side=tk.LEFT, padx=(0, 6)
+        ttk.Button(btns_row1, text="手动粘贴 Cookie", command=self.on_manual_cookie_click).pack(
+            side=tk.LEFT, fill=tk.X, expand=True
         )
-        ttk.Button(btns, text="Token 统计", command=self.open_stats).pack(side=tk.LEFT, padx=(0, 6))
-        ttk.Button(btns, text="使用教程", command=self.open_tutorial).pack(side=tk.LEFT)
+
+        btns_row2 = ttk.Frame(main)
+        btns_row2.pack(fill=tk.X, pady=(0, 10))
+        ttk.Button(btns_row2, text="一键配置客户端", command=self.open_client_config_dialog).pack(
+            side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6)
+        )
+        ttk.Button(btns_row2, text="Token 统计", command=self.open_stats).pack(
+            side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6)
+        )
+        ttk.Button(btns_row2, text="使用教程", command=self.open_tutorial).pack(
+            side=tk.LEFT, fill=tk.X, expand=True
+        )
 
         # 当前状态与 Base URL 一键复制
         status_box = ttk.LabelFrame(main, text="当前服务状态与今日 Token 统计", padding=10)
@@ -276,7 +309,9 @@ class HFUTProxyApp:
         url_row = ttk.Frame(status_box)
         url_row.pack(fill=tk.X, pady=(6, 0))
         self.var_url = tk.StringVar(value=self._current_base_url())
-        ttk.Entry(url_row, textvariable=self.var_url, state="readonly").pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
+        self.entry_url = ttk.Entry(url_row, textvariable=self.var_url, state="readonly")
+        self.entry_url.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
+        self._bind_responsive_entry(self.entry_url, readonly_select=True)
         ttk.Button(url_row, text="复制 Base URL", command=self.copy_base_url).pack(side=tk.LEFT)
 
         # 运行日志（深色极客终端风）
@@ -414,6 +449,7 @@ class HFUTProxyApp:
             webvpn_ip=webvpn_ip,
             stats_file=self.stats_file,
             on_stats_updated=self._on_stats_updated,
+            data_dir=self.data_dir,
         )
         if self._server.tracker:
             self._on_stats_updated(self._server.tracker.summary("today"))
@@ -541,6 +577,27 @@ class HFUTProxyApp:
         except Exception:
             self.open_tutorial()
 
+    def open_client_config_dialog(self) -> None:
+        from client_configurator import open_client_config_dialog
+
+        port = self._current_port()
+        options = [
+            ("本机代理直连 · 推荐（稳定不断连，Node 客户端不超时）", f"http://127.0.0.1:{port}/v1"),
+        ]
+
+        def _remember(k: str) -> None:
+            self._session_api_key = k
+
+        open_client_config_dialog(
+            self.root,
+            backup_dir=self.data_dir / "client_backups",
+            endpoint_options=options,
+            initial_api_key=self._session_api_key,
+            on_api_key_used=_remember,
+            log_cb=self.log,
+            responsive_entry_binder=self._bind_responsive_entry,
+        )
+
     def copy_base_url(self) -> None:
         port = self._current_port()
         url = f"http://127.0.0.1:{port}/v1"
@@ -565,7 +622,7 @@ class HFUTProxyApp:
                 last_ts = float(self.config.get("last_refresh_ts") or 0)
                 if last_ts <= 0:
                     continue
-                due_daily = now.hour == 3 and last_date != today
+                due_daily = now.hour == 8 and last_date != today
                 due_stale = (now_ts - last_ts) >= 22 * 3600
                 if due_daily or due_stale:
                     self._last_auto_attempt_ts = now_ts
@@ -686,9 +743,13 @@ def main() -> None:
 
         try:
             import tkinter  # noqa: F401
+            import yaml  # noqa: F401
             import certifi
             from PIL import ImageTk  # noqa: F401
             import auth_helper
+            import client_configurator
+
+            assert len(client_configurator.ALL_CLIENT_IDS) == 7
 
             if sys.platform == "win32":
                 import pystray  # noqa: F401

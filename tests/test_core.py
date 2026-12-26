@@ -142,6 +142,127 @@ class TestCore(unittest.TestCase):
             self.assertTrue(ev.endswith(b"\n\n"))
             json.loads(ev[6:-2].decode("utf-8"))
 
+    def test_cookiejar_302_not_poisoned(self):
+        import asyncio
+        from aiohttp import web
+
+        async def run_test():
+            ck_holder = {"ck": "wengine_vpn_ticketwebvpn_hfut_edu_cn=EXPIRED"}
+            seen = []
+
+            async def mock_upstream(request):
+                seen.append(request.headers.get("Cookie", ""))
+                if "REFRESHED_OK" not in seen[-1]:
+                    return web.Response(
+                        status=302,
+                        headers={
+                            "Location": "https://webvpn.hfut.edu.cn/login",
+                            "Set-Cookie": "wengine_vpn_ticketwebvpn_hfut_edu_cn=BAD_JAR_COOKIE; Path=/",
+                        },
+                    )
+                return web.json_response({"choices": [], "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}})
+
+            async def refresh_cb():
+                ck_holder["ck"] = "wengine_vpn_ticketwebvpn_hfut_edu_cn=REFRESHED_OK"
+                return ck_holder["ck"]
+
+            app = web.Application()
+            app.router.add_post("/v1/chat/completions", mock_upstream)
+            runner = web.AppRunner(app)
+            await runner.setup()
+            await web.TCPSite(runner, "127.0.0.1", 29882).start()
+
+            srv = proxy_core.ProxyServer(get_cookie=lambda: ck_holder["ck"], refresh_cookie_cb=refresh_cb)
+            await srv.start("127.0.0.1", 29883)
+            try:
+                status, _, _ = await srv._fetch_non_streaming(
+                    "http://127.0.0.1:29882/v1/chat/completions",
+                    {"Content-Type": "application/json", "Cookie": ck_holder["ck"]},
+                    b"{}",
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(len(seen), 2)
+                self.assertNotIn("BAD_JAR_COOKIE", seen[1])
+                self.assertIn("REFRESHED_OK", seen[1])
+            finally:
+                await srv.stop()
+                await runner.cleanup()
+
+        asyncio.run(run_test())
+
+    def test_daily_refresh_at_8am_and_client_configurator(self):
+        import tempfile
+        import client_configurator
+
+        app_src = (ROOT / "app.py").read_text("utf-8")
+        cli_src = (ROOT / "cli.py").read_text("utf-8")
+        self.assertIn("now.hour == 8", app_src)
+        self.assertIn("now.hour == 8", cli_src)
+        self.assertNotIn("now.hour == 3", app_src)
+        self.assertNotIn("now.hour == 3", cli_src)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            bdir = Path(tmp) / "backups"
+            (home / ".claude").mkdir(parents=True)
+            (home / ".claude" / "settings.json").write_text('{"env":{"OTHER":"1"}}', encoding="utf-8")
+            cc = client_configurator.ClientConfigurator(backup_dir=bdir, home_dir=home)
+            res = cc.configure_clients(api_key="sk-proxy-test", base_url="http://127.0.0.1:8787/v1", launch_external=False)
+            self.assertTrue(res["ok"])
+            self.assertEqual(
+                json.loads((home / ".claude" / "settings.json").read_text("utf-8"))["env"]["ANTHROPIC_BASE_URL"],
+                "http://127.0.0.1:8787",
+            )
+            cc.restore_clients()
+            self.assertEqual(
+                json.loads((home / ".claude" / "settings.json").read_text("utf-8")),
+                {"env": {"OTHER": "1"}},
+            )
+            self.assertFalse((home / ".codex" / "config.toml").exists())
+
+    def test_proxy_http_clients_api_roundtrip(self):
+        import asyncio
+        import tempfile
+        from unittest.mock import patch
+        from aiohttp import ClientSession
+
+        async def run_test():
+            with tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp) / "fake_home"
+                (home / ".workbuddy").mkdir(parents=True)
+                srv = proxy_core.ProxyServer(get_cookie=lambda: "ck=1", data_dir=Path(tmp))
+                await srv.start("127.0.0.1", 29884)
+                try:
+                    with patch("pathlib.Path.home", return_value=home):
+                        async with ClientSession() as cli_sess:
+                            async with cli_sess.get("http://127.0.0.1:29884/api/clients") as r:
+                                self.assertEqual(r.status, 200)
+                                g = await r.json()
+                                self.assertTrue(g["ok"])
+                            async with cli_sess.post(
+                                "http://127.0.0.1:29884/api/clients/apply",
+                                json={"api_key": "sk-api-rt", "clients": ["workbuddy"], "launch_external": False},
+                            ) as r:
+                                self.assertEqual(r.status, 200)
+                                a = await r.json()
+                                self.assertTrue(a["ok"])
+                            wb = json.loads((home / ".workbuddy" / "models.json").read_text("utf-8"))
+                            self.assertEqual(wb["models"][0]["id"], "DeepSeek-V4.1-Flash")
+                            self.assertEqual(wb["models"][0]["vendor"], "HFUT AI")
+                            self.assertEqual(wb["models"][0]["url"], "http://127.0.0.1:29884/v1/chat/completions")
+                            async with cli_sess.post(
+                                "http://127.0.0.1:29884/api/clients/restore",
+                                json={"clients": ["workbuddy"]},
+                            ) as r:
+                                self.assertEqual(r.status, 200)
+                                rst = await r.json()
+                                self.assertTrue(rst["ok"])
+                            self.assertFalse((home / ".workbuddy" / "models.json").exists())
+                finally:
+                    await srv.stop()
+
+        asyncio.run(run_test())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,6 @@
 ﻿[Setup]
 AppName=合工大校内AI代理助手
-AppVersion=1.3.4
+AppVersion=1.3.5
 AppPublisher=HFUT-AI-Proxy
 DefaultDirName={localappdata}\HFUT-AI-Proxy
 DefaultGroupName=合工大校内AI代理助手

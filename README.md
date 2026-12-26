@@ -24,9 +24,10 @@
 
 * **极简轻量，开箱即用**：纯 HTTP 直连登录 + 轻量化单模型 ONNX 验证码识别（**零 Playwright、零浏览器依赖**，安装包体积大幅压缩至 100 MB 以内），无需提前安装 Python。
 * **自动识别验证码登录 WebVPN**：纯异步协议直连合工大 CAS 完成密码 AES 加密与图形验证码识别（支持最多 5 次自动重试及手动粘贴 Cookie 兜底）。
-* **每天自动保活 + 随时手动刷新**：默认每天凌晨 `03:00` 自动静默刷新 Cookie；唤醒检测到登录态临期或代理请求触发 WebVPN `302` 重定向时也会自动续期；同时支持在主界面或右下角托盘随时手动一键刷新。
+* **每天自动保活 + 随时手动刷新**：默认每天早上 `08:00` 自动静默刷新 Cookie；唤醒检测到登录态临期或代理请求触发 WebVPN `302` 重定向时也会自动续期；同时支持在主界面或右下角托盘随时手动一键刷新。
 * **解决 SSE 流式截断与重连**：内置 DoH 直连解析绕过本机梯子 FakeIP 劫持，并将校内 WebVPN 易断连的流式请求智能桥接为心保活 + 标准 OpenAI SSE 事件流（完整支持 `content`、`reasoning_content`、`tool_calls` 与 `usage`）。
 * **登录后自动弹出交互式教程**：首次登录成功自动打开配置向导网页，支持一键复制 Base URL、直达校内平台创建 API Key、常用客户端接入示例。
+* **7 款 AI 客户端一键配置与备份恢复**：桌面端「一键配置客户端」、网页端「一键配置客户端」与 CLI (`configure-clients` / `restore-clients`) 均支持输入 API Key 后一键写入 **Codex / Claude Code / DeepSeek Harness / ZCode / WorkBuddy / Antigravity (obsidian-prism) / Cherry Studio** 配置，写入前自动备份原始文件，随时支持一键恢复。
 * **安全与隐私保护**：学号密码通过 Windows 原生 **DPAPI（`CryptProtectData`）** 当前用户级加密保存于本地 `%LOCALAPPDATA%\HFUT-AI-Proxy`，绝不明文落盘，所有通信均直接在本机与学校 WebVPN 之间完成。
 
 ---
@@ -133,7 +134,7 @@
      ```
    * 如遇极少数图形验证码连续 5 次识别失败，改用 `python cli.py login --headed` 由用户手动完成。
 3. **启动常驻本地服务与每日自动刷新**：
-   * 前台验证启动：`python cli.py serve --host 127.0.0.1 --port 8787`（`cli.py serve` 已内置每日 `03:00` 自动刷新及 302 过期无感续期）。
+   * 前台验证启动：`python cli.py serve --host 127.0.0.1 --port 8787`（`cli.py serve` 已内置每日 `08:00` 自动刷新及 302 过期无感续期）。
    * **macOS 后台常驻**：可生成 `~/Library/LaunchAgents/com.hfut.ai-proxy.local.plist` 执行 `.venv/bin/python cli.py serve` 并 `launchctl load`。
    * **Linux 后台常驻**：可创建 `systemd --user` 服务执行 `.venv/bin/python cli.py serve`。
    * **Windows 后台常驻**：`app.py` / `HFUT-AI-Proxy.exe` 界面内置一键勾选「开机自动启动并最小化」，无需手写计划任务。
@@ -168,6 +169,16 @@ python app.py
 pyinstaller --noconfirm build_windows.spec
 iscc installer.iss
 ```
+
+---
+
+## 版本更新说明 (Changelog)
+
+### v1.3.5 (2026-12-26)
+* **统一每日自动刷新时间为早 `08:00`**：桌面端与无头 CLI (`cli.py serve`) 的每日自动保活触发时间均从凌晨 `03:00` 调整为早上 `08:00`。
+* **修复 WebVPN `HTTP 302` CookieJar 污染问题**：为 `ProxyServer` 的 `aiohttp.ClientSession` 启用 `DummyCookieJar()`，防止 302 跳转返回的失效 `Set-Cookie` 覆盖刷新后的有效登录票据。
+* **修复 macOS 客户端按钮点击无响应**：macOS 版切换 Python 3.14 + Tcl/Tk `9.0.5` 构建，按钮区改为双排防挤压布局，并为输入框补全回焦与快捷键响应绑定。
+* **新增 7 款 AI 客户端一键配置与无损备份恢复**：支持在桌面端弹窗、网页控制台或 `cli.py`（`configure-clients` / `restore-clients`）输入 API Key 一键写入 **Codex / Claude Code / DeepSeek Harness / ZCode / WorkBuddy / Antigravity (obsidian-prism) / Cherry Studio**，写入前自动保留原配置快照并支持随时一键还原。
 
 ---
 

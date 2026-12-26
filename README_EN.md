@@ -24,9 +24,10 @@ HFUT's internal AI platform (GPUStack) is only accessible inside the campus netw
 
 * **Ultra-Light Zero-Dependency Installers (< 100 MB)**: Uses pure HTTP CAS authentication + a single 13 MB ONNX OCR model (**no Playwright, no OpenCV, no browser download required**).
 * **Automatic WebVPN Login & Captcha OCR**: Pure async HTTP CAS flow with AES-128-ECB encryption and local ONNX captcha recognition (up to 5 retries, plus manual cookie fallback).
-* **Daily Auto-Refresh & One-Click Manual Refresh**: Refreshes the WebVPN session daily at `03:00`, automatically recovers on wakeup if stale, and auto-renews seamlessly if upstream returns a `302` login redirect.
+* **Daily Auto-Refresh & One-Click Manual Refresh**: Refreshes the WebVPN session daily at `08:00`, automatically recovers on wakeup if stale, and auto-renews seamlessly if upstream returns a `302` login redirect.
 * **Stable SSE Streaming Bridge**: Uses DoH resolution to bypass local TUN/FakeIP hijacking and bridges streaming `/v1/chat/completions` requests with keepalive heartbeats and full OpenAI SSE chunk conversion (`content`, `reasoning_content`, `tool_calls`, `usage`, `[DONE]`).
 * **Interactive Setup Guide on First Login**: Automatically opens the built-in setup tutorial in your browser right after login with one-click Base URL copy and client snippets.
+* **One-Click AI Client Configurator (Modify & Restore)**: Built into the GUI, web console, and `cli.py` (`configure-clients` / `restore-clients`) for **Codex / Claude Code / DeepSeek Harness / ZCode / WorkBuddy / Antigravity (obsidian-prism) / Cherry Studio** with automatic pre-edit backups and one-click restore.
 * **Local-Only Encrypted Credentials**: Stores credentials locally encrypted via Windows DPAPI (`CryptProtectData`).
 
 ---
@@ -101,7 +102,7 @@ Users can ask an AI coding agent (**Codex / Claude Code / Antigravity / OpenClaw
    python cli.py login    # or HFUT_USERNAME=... HFUT_PASSWORD=... python cli.py login
    ```
 3. **Run & Persist Service**:
-   * Start directly: `python cli.py serve --host 127.0.0.1 --port 8787` (includes built-in daily 03:00 refresh and automatic 302 cookie renewal).
+   * Start directly: `python cli.py serve --host 127.0.0.1 --port 8787` (includes built-in daily 08:00 refresh and automatic 302 cookie renewal).
    * Persist on macOS with `launchd` (`LaunchAgents`) or on Linux with `systemd --user` running `.venv/bin/python cli.py serve`.
 4. **Verify Deployment**:
    ```bash
@@ -124,6 +125,16 @@ python app.py
 pyinstaller --noconfirm build_windows.spec
 iscc installer.iss
 ```
+
+---
+
+## Changelog
+
+### v1.3.5 (2026-12-26)
+* **Daily Auto-Refresh Updated to `08:00` AM**: Aligned both desktop GUI and headless `cli.py serve` daily WebVPN session refresh from `03:00` to `08:00`.
+* **Fix WebVPN `HTTP 302` CookieJar Poisoning**: Configured `aiohttp.ClientSession` with `DummyCookieJar()` so stale `Set-Cookie` headers returned on `302` redirects no longer pollute subsequent requests after refresh.
+* **Fix macOS Button Click Unresponsiveness**: Switched macOS builds to Python 3.14 + Tcl/Tk `9.0.5`, reorganized main action buttons into two non-crushed rows, and added responsive entry focus bindings.
+* **One-Click AI Client Configurator (Modify & Restore)**: Added GUI dialog, web view, local `/api/clients*` endpoints, and CLI subcommands (`configure-clients` / `restore-clients`) for **Codex, Claude Code, DeepSeek Harness, ZCode, WorkBuddy, Antigravity (obsidian-prism), and Cherry Studio** with automatic pre-edit backups.
 
 ---
 
